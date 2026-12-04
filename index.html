@@ -1,0 +1,1828 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="author" content="戴维德zzz">
+<!-- 作者：戴维德zzz · 上海地铁省钱计算器 -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1117">
+<title>上海地铁省钱计算器</title>
+<script>
+  /* 主题：未手动选择时跟随系统，首帧前定好，避免闪烁 */
+  (function(){
+    var pref = 'auto';
+    try{
+      var s = localStorage.getItem('shmetro-theme');
+      if(s === 'light' || s === 'dark') pref = s;
+    }catch(e){}
+    var mode = pref;
+    if(pref === 'auto'){
+      mode = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    }
+    document.documentElement.setAttribute('data-theme', mode);
+    document.documentElement.setAttribute('data-theme-pref', pref);
+  })();
+</script>
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --panel3:#222b38; --line:#2a3240;
+    --txt:#e6edf3; --dim:#8b949e; --dim2:#6e7681; --accent:#c82338; --btn:#9d1a29; --btn-h:#b12232; --green:#3fb950; --blue:#58a6ff; --amber:#d29922;
+    --day-bg:#141922; --focus-bg:#1a2130; --hover-bg:#191f29; --note-bg:#1e2733; --note-txt:#d5dde6;
+    --line-soft:rgba(42,50,64,.5); --rec-bg:rgba(63,185,80,.07);
+    --badge-bg:rgba(63,185,80,.15); --badge-bd:rgba(63,185,80,.35); --best-bd:rgba(63,185,80,.32);
+    --glow:rgba(228,0,43,.06); --danger:#f85149;
+  }
+  :root[data-theme="light"]{
+    color-scheme:light;
+    --bg:#eceff4; --panel:#fafbfc; --panel2:#f1f3f7; --panel3:#e8ecf1; --line:#d6dce4;
+    --txt:#272d34; --dim:#5b646e; --dim2:#878f9a; --accent:#a51f2e; --btn:#8f1b28; --btn-h:#a42330; --green:#1a7f37; --blue:#0a63c4; --amber:#9a6700;
+    --day-bg:#f6f8fa; --focus-bg:#ffffff; --hover-bg:#fdf3f4; --note-bg:#eef1f5; --note-txt:#3a4149;
+    --line-soft:rgba(39,45,52,.08); --rec-bg:rgba(26,127,55,.06);
+    --badge-bg:rgba(26,127,55,.10); --badge-bd:rgba(26,127,55,.30); --best-bd:rgba(26,127,55,.34);
+    --glow:rgba(160,29,43,.08); --danger:#b32532;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;line-height:1.6;padding:32px 20px 64px;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:920px;margin:0 auto}
+
+  header{position:relative;padding-bottom:16px;margin-bottom:20px;border-bottom:1px solid var(--line)}
+  h1{font-size:21px;font-weight:600;letter-spacing:.2px}
+  h1 span{color:var(--accent)}
+  .sub{color:var(--dim);font-size:12px;margin-top:7px;line-height:1.75}
+  .hdr-tools{position:absolute;right:0;top:-2px;display:flex;align-items:center;gap:8px}
+  .lang{position:relative;width:auto}
+  .lang-btn{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);color:var(--dim);font-size:11.5px;padding:7px 11px;border-radius:20px;cursor:pointer;font-family:inherit;line-height:1;transition:.15s}
+  .lang-btn:hover{color:var(--txt);border-color:var(--blue)}
+  .lang-btn .globe{width:12px;height:12px;display:block}
+  .lang-btn .caret{width:9px;height:6px;display:block;margin-left:1px}
+  .lang-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:134px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 10px 28px rgba(0,0,0,.3);display:none;z-index:30}
+  .lang.open .lang-menu{display:block}
+  .lang-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--txt);font-size:12.5px;padding:7px 10px;border-radius:6px;cursor:pointer;font-family:inherit;line-height:1.3}
+  .lang-menu button:hover{background:var(--panel2)}
+  .lang-menu button[aria-selected="true"]{color:var(--blue)}
+  .lang-btn .ico{display:flex;width:12px;height:12px}
+  .lang-btn .ico svg{width:12px;height:12px;display:block}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:14px;overflow-x:auto}
+  .card h2{font-size:12px;font-weight:600;color:var(--dim);letter-spacing:1px;margin-bottom:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .card h2 b{color:var(--txt);background:var(--panel3);border-radius:5px;padding:1px 7px;font-size:11px;letter-spacing:0}
+  .card h2 i{font-style:normal;font-weight:400;letter-spacing:0;color:var(--dim2);font-size:11.5px}
+  .card-hd{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .card-hd h2{margin-bottom:0}
+
+  /* 1 查票价 */
+  #fareLookup{overflow:visible}
+  .fare-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+  .fare-header h2{margin-bottom:0}
+  .fare-link,.fare-clear,.fare-submit{display:inline-flex;align-items:center;justify-content:center;min-height:36px;border-radius:7px;font:inherit;font-size:12px;cursor:pointer}
+  .fare-link{border:1px solid var(--line);background:var(--panel2);color:var(--txt);text-decoration:none;padding:5px 10px;text-align:center}
+  .fare-link:hover,.fare-clear:hover{border-color:var(--blue);color:var(--blue)}
+  .fare-pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .fare-picker{min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px 11px 11px}
+  .fare-picker legend{padding:0 4px;color:var(--txt);font-size:13px;font-weight:600}
+  .fare-search-row{display:flex;gap:6px;position:relative;margin-bottom:8px}
+  .fare-search-row input,.fare-selects select{min-width:0;height:36px;text-align:left;text-align-last:left}
+  .fare-search-row input::placeholder{color:var(--dim)}
+  .fare-clear{flex:none;padding:0 9px;border:1px solid var(--line);background:var(--panel2);color:var(--dim)}
+  .fare-clear:disabled,.fare-submit:disabled,.fare-selects select:disabled{opacity:.55;cursor:default}
+  .fare-selects{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:7px}
+  .fare-suggestions{position:absolute;z-index:3;top:calc(100% + 4px);left:0;right:0;max-height:240px;overflow:auto;list-style:none;border:1px solid var(--line);border-radius:8px;background:var(--panel2);box-shadow:0 6px 16px #0003}
+  .fare-suggestions li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:7px 10px;color:var(--txt);font-size:13px;cursor:pointer}
+  .fare-suggestions li small{color:var(--dim);flex:none;max-width:42%;text-align:right;overflow-wrap:anywhere}
+  .fare-suggestions li > span{min-width:0;overflow-wrap:anywhere}
+  .fare-suggestions li[aria-selected="true"],.fare-suggestions li:hover{background:var(--focus-bg);color:var(--blue)}
+  .fare-search-empty{position:absolute;z-index:3;top:calc(100% + 4px);left:0;right:0;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--dim);font-size:12px}
+  .fare-actions{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:12px;margin-top:14px}
+  .fare-submit{flex:none;border:0;background:var(--btn);color:#fff;padding:6px 18px;font-size:13px;font-weight:600}
+  .fare-submit:hover:not(:disabled){background:var(--btn-h)}
+  .fare-feedback{display:grid;align-content:center;min-height:36px;gap:4px;padding:4px 12px;border:1px solid transparent}
+  .fare-feedback:has(.fare-result:not([hidden])){gap:0;padding:7px 12px 8px;border-color:var(--best-bd);border-radius:8px;background:var(--rec-bg)}
+  .fare-status,.fare-guide{color:var(--dim);font-size:12px;line-height:1.6}
+  .fare-status:empty{display:none}
+  .fare-result:not([hidden]) ~ .fare-guide{margin-top:7px;padding-top:6px;border-top:1px solid var(--best-bd)}
+  .fare-result{display:grid;gap:7px;min-width:0}
+  .fare-result[hidden]{display:none}
+  .fare-quote + .fare-quote{padding-top:7px;border-top:1px solid var(--best-bd)}
+  .fare-quote-heading{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}
+  .fare-result-label{color:var(--txt);font-size:12px}
+  .fare-amount{color:var(--green);font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .fare-route{display:flex;flex-wrap:wrap;gap:3px 7px;margin:2px 0 3px;list-style:none;color:var(--note-txt);font-size:12px}
+  .fare-route li{display:flex;align-items:baseline;gap:6px;max-width:100%;overflow-wrap:anywhere}
+  .fare-route-arrow{color:var(--dim);flex:none}
+  .fare-route-line{color:var(--dim)}
+  @media(max-width:600px){.fare-pickers{grid-template-columns:minmax(0,1fr);gap:8px}}
+  @media(max-width:480px){
+    .fare-search-row input,.fare-selects select{font-size:16px}
+    .fare-header h2{flex-wrap:nowrap}
+    .fare-actions:has(.fare-result:not([hidden])) .fare-feedback{grid-column:1/-1}
+    .fare-actions:has(.fare-result:not([hidden])) .fare-submit{justify-self:start}
+  }
+  @media(max-width:400px){:root:not(:lang(zh)) .fare-selects{grid-template-columns:minmax(0,1fr)}}
+
+  .steps{list-style:none;counter-reset:s}
+  .steps li{counter-increment:s;position:relative;padding-left:23px;font-size:12.5px;color:var(--note-txt);line-height:1.95}
+  .steps li::before{content:counter(s);position:absolute;left:0;top:4px;width:15px;height:15px;border-radius:50%;background:var(--panel3);color:var(--dim);font-size:10px;line-height:15px;text-align:center;font-variant-numeric:tabular-nums}
+  .steps li b{color:var(--txt);font-weight:500}
+
+  /* 行程表 */
+  .hd,.row{display:grid;grid-template-columns:1fr 74px 86px 0px 60px 26px;gap:8px;align-items:center;transition:grid-template-columns .24s cubic-bezier(.4,0,.2,1)}
+  .card.show-old .hd,.card.show-old .row{grid-template-columns:1fr 74px 86px 80px 60px 26px}
+  .ofare-h,.ofare{opacity:0;visibility:hidden;pointer-events:none;min-width:0;overflow:hidden;transition:opacity .16s ease,visibility 0s .24s}
+  .card.show-old .ofare-h,.card.show-old .ofare{opacity:1;visibility:visible;pointer-events:auto;color:var(--dim);transition:opacity .2s ease .05s,visibility 0s 0s}
+  .card.show-old .ofare:focus{color:var(--txt)}
+  #tripDays .hd,#tripDays .row{grid-template-columns:1fr 78px 88px 64px 26px;transition:none}
+  .hd{font-size:11px;color:var(--dim2);padding:0 2px 7px;letter-spacing:.3px}
+  .row{margin-bottom:6px}
+  .wm{font-style:normal;font-size:10.5px;color:var(--dim2);opacity:.7;margin-left:7px;font-weight:400;letter-spacing:0}
+  .mile{font-size:11.5px;color:var(--dim2);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .fld{display:contents}
+  .flab{display:none}
+  .brk{display:none}
+
+  input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:7px;color:var(--txt);font-size:13.5px;padding:7px 9px;font-family:inherit;outline:none;font-variant-numeric:tabular-nums}
+  input:focus{border-color:var(--blue);background:var(--focus-bg)}
+  input.ctr{text-align:center}
+  input.nm{text-align:left}
+  input::placeholder{color:var(--dim2)}
+  select{width:100%;background-color:var(--panel2);background-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b949e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;border:1px solid var(--line);border-radius:7px;color:var(--txt);font-size:13.5px;padding:7px 20px 7px 6px;font-family:inherit;outline:none;text-align:center;text-align-last:center;cursor:pointer;appearance:none;-webkit-appearance:none;font-variant-numeric:tabular-nums}
+  select:focus{border-color:var(--blue);background-color:var(--focus-bg)}
+  :root[data-theme="light"] select{background-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2357606a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+  .del{background:transparent;border:1px solid var(--line);color:var(--dim2);border-radius:6px;height:31px;cursor:pointer;font-size:15px;line-height:1;transition:.15s;font-family:inherit}
+  .del:hover{border-color:var(--danger);color:var(--danger)}
+  .add{background:transparent;border:1px dashed var(--line);color:var(--dim);border-radius:8px;padding:7px 14px;font-size:12.5px;cursor:pointer;margin-top:8px;font-family:inherit;transition:.15s}
+  .add:hover{border-color:var(--blue);color:var(--blue)}
+
+  .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .bar .lb{font-size:12.5px;color:var(--dim)}
+  .dayinput{width:64px;text-align:center}
+  .chips{display:flex;gap:5px;margin-left:4px}
+  .chip{background:var(--panel2);border:1px solid var(--line);color:var(--dim);font-size:11.5px;padding:3px 9px;border-radius:14px;cursor:pointer;transition:.15s}
+  .chip:hover{border-color:var(--blue);color:var(--txt)}
+
+  /* 对比涨价前 开关 */
+  .sw{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);cursor:pointer;user-select:none}
+  .sw:hover{color:var(--txt)}
+  .sw input{appearance:none;-webkit-appearance:none;width:32px;height:18px;border-radius:9px;background:var(--panel3);border:1px solid var(--line);position:relative;cursor:pointer;transition:.18s;margin:0;padding:0;flex:none}
+  .sw input::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--dim);transition:.18s}
+  .sw input:checked{background:var(--blue);border-color:var(--blue)}
+  .sw input:checked::after{left:16px;background:#fff}
+
+  /* 涨价前后对比条 */
+  .cmp-wrap{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:0fr;transition:grid-template-rows .26s cubic-bezier(.4,0,.2,1);margin-bottom:0}
+  .cmp-wrap.open{grid-template-rows:1fr;margin-bottom:14px}
+  .cmp-clip{overflow:hidden;min-height:0}
+  .cmp{display:flex;align-items:stretch;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 17px;margin-bottom:0;opacity:0;transition:opacity .16s ease}
+  .cmp-wrap.open .cmp{opacity:1;transition:opacity .22s ease .05s}
+  .cmp-item{display:flex;flex-direction:column;gap:1px;flex:1;min-width:168px}
+  .cmp-item .l{font-size:10.5px;color:var(--dim);letter-spacing:.2px;white-space:nowrap}
+  .cmp-item .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+  .cmp-item .v small{font-size:11px;font-weight:400;color:var(--dim);margin-left:2px}
+  .cmp-item .d{font-size:11.5px;font-variant-numeric:tabular-nums}
+  .cmp-arrow{display:flex;align-items:center;color:var(--dim2);font-size:12px;padding-top:12px}
+  .cmp-note{flex-basis:100%;font-size:11px;color:var(--dim2);line-height:1.7;margin-top:2px}
+  @media(max-width:680px){
+    .cmp{display:block;padding:12px 15px}
+    .cmp-arrow{display:none}
+    .cmp-item{display:grid;grid-template-columns:1fr auto;column-gap:12px;row-gap:1px;align-items:baseline;min-width:0;padding:10px 0}
+    .cmp-item + .cmp-arrow + .cmp-item{border-top:1px solid var(--line-soft)}
+    .cmp-item .l{grid-area:1/1;font-size:11px;white-space:normal}
+    .cmp-item .v{grid-area:1/2;font-size:18px;text-align:right;white-space:nowrap}
+    .cmp-item .d{grid-area:2/1/3/3;text-align:right;font-size:11.5px;margin-top:2px}
+    .cmp-item:first-child{padding-top:2px}
+    .cmp-note{margin-top:11px;padding-top:10px;border-top:1px solid var(--line-soft);line-height:1.75}
+  }
+
+  .sum{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--dim);line-height:1.75}
+  .sum b{color:var(--blue);font-variant-numeric:tabular-nums}
+
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:14px}
+  @media(max-width:960px){.kpis{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}
+
+  /* ---------- 手机端 ---------- */
+  @media(max-width:640px){
+    body{padding:16px 12px 44px}
+    h1{font-size:18px}
+    .sub{font-size:11.5px}
+    header{padding-bottom:14px;margin-bottom:16px}
+    .hdr-tools{position:static;margin-top:12px;justify-content:flex-start;flex-wrap:wrap}
+    .card{padding:14px;border-radius:10px}
+    .card h2{font-size:11.5px;letter-spacing:.6px;gap:6px}
+
+    .hd{display:flex;align-items:center;gap:8px;padding:0 2px 3px}
+    .hd>span:first-child{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden}
+    .hd>span:nth-child(2){flex:0 0 62px;text-align:right}
+    .hd>span:last-child{display:none}
+    .hd .hlab{display:none}
+    .hd .wm{margin-left:6px;font-size:10px}
+    .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;padding:18px 0;border-bottom:1px solid var(--line-soft);transition:none}
+    .row:first-child{padding-top:6px}
+    .row:last-child{border-bottom:none;padding-bottom:4px}
+    .row .nm{order:1;flex:1 1 0;width:auto;min-width:0;font-size:14px;padding:8px 10px}
+    .row .del{order:2;flex:0 0 26px}
+    .row .mile{order:3;flex:0 0 62px;text-align:right;font-size:11px;white-space:nowrap;margin:0}
+    .brk{display:block;order:4;flex:0 0 100%;height:0;margin:-4px 0}
+    .fld{display:flex;flex-direction:column;gap:4px;min-width:0;order:5;flex:1 1 0}
+    .flab{display:block;font-size:10.5px;color:var(--dim2);letter-spacing:.2px;text-align:center}
+    .card:not(.show-old) .f-old{display:none}
+    .ofare{opacity:1;visibility:visible;pointer-events:auto}
+    .row select,.row input{font-size:14px;padding-top:8px;padding-bottom:8px}
+
+    table{font-size:12px}
+    th{padding:6px 6px;font-size:10.5px}
+    td{padding:8px 6px}
+    .t-plan{table-layout:fixed}
+    .t-plan th:nth-child(3),.t-plan td:nth-child(3),
+    .t-plan th:nth-child(4),.t-plan td:nth-child(4){display:none}
+    .t-plan th:nth-child(1){width:44%}
+    .t-plan th:nth-child(2){width:19%}
+    .t-plan th:nth-child(5){width:18%}
+    .t-plan th:nth-child(6){width:19%}
+    .t-plan td:nth-child(1){font-size:11px;line-height:1.5}
+    .t-plan th,.t-plan td,.t-leg th,.t-leg td,.t-trip th,.t-trip td{white-space:normal;overflow-wrap:anywhere}
+    .t-trip-plan{table-layout:fixed}
+    .t-trip-plan th:first-child{width:37%}
+    .t-trip-plan th:nth-child(2){width:23%}
+    .t-leg{table-layout:fixed}
+    .t-leg th:nth-child(3),.t-leg td:nth-child(3){display:none}
+    .t-leg th:nth-child(1){width:32%}
+    .t-leg th:nth-child(2){width:15%}
+    .t-leg th:nth-child(4){width:21%}
+    .t-leg th:nth-child(5){width:32%}
+    .t-leg td:nth-child(1) .muted{display:block;font-size:10px;margin-top:1px}
+    .t-leg th:nth-child(5),.t-leg td:nth-child(5){padding-left:8px !important;font-size:11.5px}
+    .note{padding:13px 14px}
+    .buy-form{grid-template-columns:74px 1fr;font-size:11.5px}
+    .cmp{padding:12px}
+    .look-btn{padding:11px 16px}
+  }
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:13px 14px}
+  .kpi .l{font-size:10.5px;color:var(--dim);letter-spacing:.2px;white-space:nowrap}
+  .kpi .v{font-size:20px;font-weight:600;margin-top:3px;font-variant-numeric:tabular-nums}
+  .kpi .v small{font-size:11px;font-weight:400;color:var(--dim);margin-left:2px}
+  .kpi.base .v{color:var(--blue)}
+  .kpi.best{border-color:var(--best-bd)}
+  .kpi.best .v{color:var(--green)}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-weight:500;color:var(--dim);font-size:11px;letter-spacing:.3px;padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:9px;border-bottom:1px solid var(--line-soft);font-variant-numeric:tabular-nums}
+  tr:last-child td{border-bottom:none}
+  .num{text-align:right;white-space:nowrap}
+  .rec{background:var(--rec-bg)}
+  .rec td:first-child{box-shadow:inset 3px 0 0 var(--green)}
+  .badge{display:inline-block;font-size:10px;background:var(--badge-bg);color:var(--green);border:1px solid var(--badge-bd);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:1px}
+
+  .muted{color:var(--dim)}
+  .green{color:var(--green)}
+  .red{color:var(--danger)}
+  .amber{color:var(--amber)}
+  .hl{color:var(--amber)}
+
+  .note{background:var(--note-bg);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:15px 18px;font-size:13px;line-height:1.85;color:var(--note-txt);margin-bottom:14px}
+  .note b{color:var(--txt)}
+  .note .sm{font-size:11.5px;color:var(--dim);display:block;margin-top:10px;padding-top:9px;border-top:1px solid var(--line-soft);line-height:1.7}
+
+  .verdict{margin-top:9px;font-size:12.5px;padding:9px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);line-height:1.7}
+  .verdict b{color:var(--txt)}
+
+  /* 多日游 */
+  .day{border:1px solid var(--line);border-radius:10px;padding:13px 14px 10px;margin-bottom:10px;background:var(--day-bg)}
+  .day-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .day-t{font-size:12.5px;font-weight:600;color:var(--txt);letter-spacing:.3px}
+  .day-sum{font-size:11.5px;color:var(--dim);margin-left:10px;font-variant-numeric:tabular-nums}
+  .day-hd .day-left{display:flex;align-items:baseline}
+  .day-del{background:transparent;border:1px solid var(--line);color:var(--dim2);border-radius:6px;font-size:11px;padding:3px 9px;cursor:pointer;font-family:inherit;transition:.15s}
+  .day-del:hover{border-color:var(--danger);color:var(--danger)}
+  .day .add{margin-top:4px}
+  .plan{margin-top:8px}
+
+  /* 计次票购买与使用 */
+  .buy{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+  .buy summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px 14px;transition:border-color .15s,background .15s}
+  .buy summary::-webkit-details-marker{display:none}
+  .buy summary:hover{border-color:var(--blue);background:var(--panel3)}
+  .buy-t{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;font-size:12.5px;font-weight:500;color:var(--txt)}
+  .buy-t i{font-style:normal;font-weight:400;font-size:11px;color:var(--dim2)}
+  .buy-cta{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dim);flex:none;transition:color .15s}
+  .buy-cta::before{content:"展开"}
+  .buy[open] .buy-cta::before{content:"收起"}
+  .buy-cta svg{width:11px;height:9px;transition:transform .2s}
+  .buy[open] .buy-cta svg{transform:rotate(180deg)}
+  .buy[open] .buy-cta,.buy summary:hover .buy-cta{color:var(--blue)}
+  .buy .in{margin-top:12px}
+  .buy-form{display:grid;grid-template-columns:86px 1fr;gap:10px;font-size:12px;line-height:1.85;margin-bottom:7px;color:var(--dim)}
+  .buy-form b{color:var(--txt);font-weight:500}
+  .buy ul{margin:11px 0 0;padding:0;list-style:none;font-size:12px;color:var(--dim);line-height:1.9}
+  .buy li{position:relative;padding-left:12px}
+  .buy li::before{content:"";position:absolute;left:0;top:9px;width:4px;height:4px;border-radius:50%;background:var(--dim2)}
+  .buy li b{color:var(--txt);font-weight:500}
+
+  .byline{margin-top:4px;display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dim2);letter-spacing:.3px}
+  .byline b{font-weight:500;color:var(--dim)}
+  footer{margin-top:24px;padding-top:16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim2);line-height:1.95}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 data-t="brand">上海地铁 <span>省钱计算器</span></h1>
+    <div class="byline"><span data-t="credit.by">作者</span><b>戴维德zzz</b></div>
+    <div class="sub" data-t="sub">2026 年 12 月 1 日起执行的新票价机制 · 支持多段行程 / 非通勤出行 / 计次票择优分配<br>依据：沪交财〔2026〕477 号批复、上海地铁官网配套优惠措施</div>
+    <div class="hdr-tools">
+      <div class="lang" id="langWrap">
+        <button class="lang-btn" id="langBtn" type="button" aria-haspopup="listbox" aria-expanded="false">
+          <svg class="globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3z"/></svg>
+          <span>Language</span>
+          <svg class="caret" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l4 4 4-4"/></svg>
+        </button>
+        <div class="lang-menu" id="langMenu" role="listbox">
+          <button type="button" data-lang="zh">中文</button>
+          <button type="button" data-lang="en">English</button>
+          <button type="button" data-lang="ja">日本語</button>
+          <button type="button" data-lang="ko">한국어</button>
+        </div>
+      </div>
+      <div class="lang" id="themeWrap">
+        <button class="lang-btn" id="themeBtn" type="button" aria-haspopup="listbox" aria-expanded="false">
+          <span class="ico"></span>
+          <span class="lb">跟随系统</span>
+          <svg class="caret" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l4 4 4-4"/></svg>
+        </button>
+        <div class="lang-menu" id="themeMenu" role="listbox">
+          <button type="button" data-theme-opt="auto" data-t="theme.auto">跟随系统</button>
+          <button type="button" data-theme-opt="light" data-t="theme.light">浅色模式</button>
+          <button type="button" data-theme-opt="dark" data-t="theme.dark">黑暗模式</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="card" id="fareLookup" aria-labelledby="fareHeading">
+    <div class="fare-header">
+      <h2 id="fareHeading" data-t="c1.t"><b>1</b> 先查票价</h2>
+      <a class="fare-link" href="https://metroplatform.tenchii.com/web/fare-query/h5/index" target="_blank" rel="noopener noreferrer" data-fare-label="official">官方票价查询 ↗</a>
+    </div>
+    <form id="fareForm">
+      <div class="fare-pickers">
+        <fieldset class="fare-picker" data-endpoint="from">
+          <legend data-fare-label="from">出发站</legend>
+          <div class="fare-search-row">
+            <input id="fare-from-search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fare-from-matches" autocomplete="off" placeholder="直接搜索站名">
+            <button type="button" class="fare-clear" data-fare-label="clear" disabled>清除</button>
+            <ul id="fare-from-matches" class="fare-suggestions" role="listbox" aria-label="出发站" hidden></ul>
+            <p class="fare-search-empty" role="status" hidden></p>
+          </div>
+          <div class="fare-selects">
+            <select id="fare-from-line" disabled><option value="">选择线路</option></select>
+            <select id="fare-from-station" disabled><option value="">选择站点</option></select>
+          </div>
+        </fieldset>
+        <fieldset class="fare-picker" data-endpoint="to">
+          <legend data-fare-label="to">到达站</legend>
+          <div class="fare-search-row">
+            <input id="fare-to-search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fare-to-matches" autocomplete="off" placeholder="直接搜索站名">
+            <button type="button" class="fare-clear" data-fare-label="clear" disabled>清除</button>
+            <ul id="fare-to-matches" class="fare-suggestions" role="listbox" aria-label="到达站" hidden></ul>
+            <p class="fare-search-empty" role="status" hidden></p>
+          </div>
+          <div class="fare-selects">
+            <select id="fare-to-line" disabled><option value="">选择线路</option></select>
+            <select id="fare-to-station" disabled><option value="">选择站点</option></select>
+          </div>
+        </fieldset>
+      </div>
+      <div class="fare-actions">
+        <button class="fare-submit" type="submit" data-fare-label="query">查询票价</button>
+        <div class="fare-feedback">
+          <div class="fare-result" role="status" hidden></div>
+          <p class="fare-status" role="status"></p>
+          <p class="fare-guide" data-fare-label="guide">查到票价后，在下方对应行程的「单程票价」栏选择该金额，再填乘坐次数。</p>
+        </div>
+      </div>
+    </form>
+  </section>
+
+<script>
+(() => {
+  const box = document.getElementById('fareLookup');
+  const form = box.querySelector('form');
+  const submit = box.querySelector('.fare-submit');
+  const status = box.querySelector('.fare-status');
+  const result = box.querySelector('.fare-result');
+  const words = {
+    zh:{official:'官方票价查询 ↗',from:'出发站',to:'到达站',clear:'清除',search:'搜索中文或英文站名',line:'选择线路',station:'选择站点',query:'查询票价',fare:'单程票价',empty:'未找到匹配站点',loading:'正在加载站点…',choose:'请选择出发站和到达站。',same:'请选择两个不同的站点。',querying:'正在查询票价…',noFare:'暂无这两个站点之间的票价。',error:'查询服务暂不可用，请重试或打开官方票价查询。',amount:'{n} 元'},
+    en:{official:'Official fare lookup ↗',from:'Origin',to:'Destination',clear:'Clear',search:'Search in Chinese or English',line:'Choose line',station:'Choose station',query:'Look up fare',fare:'Single-trip fare',empty:'No matching stations',loading:'Loading stations…',choose:'Choose an origin and a destination.',same:'Choose two different stations.',querying:'Looking up fares…',noFare:'No fare was returned for these stations.',error:'The service is temporarily unavailable. Try again or open the official fare lookup.',amount:'¥{n}'},
+    ja:{official:'公式運賃検索 ↗',from:'出発駅',to:'到着駅',clear:'消去',search:'中国語・英語の駅名で検索',line:'路線を選択',station:'駅を選択',query:'運賃を検索',fare:'片道運賃',empty:'該当する駅がありません',loading:'駅情報を取得中…',choose:'出発駅と到着駅を選択してください。',same:'異なる駅を選択してください。',querying:'運賃を検索中…',noFare:'この区間の運賃は取得できませんでした。',error:'検索サービスに接続できません。再試行するか公式運賃検索をご利用ください。',amount:'{n} 元'},
+    ko:{official:'공식 운임 조회 ↗',from:'출발역',to:'도착역',clear:'지우기',search:'중국어 또는 영어 역 이름 검색',line:'노선 선택',station:'역 선택',query:'운임 조회',fare:'편도 운임',empty:'일치하는 역이 없습니다',loading:'역 정보를 불러오는 중…',choose:'출발역과 도착역을 선택하세요.',same:'서로 다른 역을 선택하세요.',querying:'운임을 조회하는 중…',noFare:'이 구간의 운임을 조회할 수 없습니다.',error:'조회 서비스에 연결할 수 없습니다. 다시 시도하거나 공식 운임 조회를 이용하세요.',amount:'{n}위안'}
+  };
+  words.zh.guide = '查到票价后，在下方对应行程的「单程票价」栏选择该金额，再填乘坐次数。';
+  words.en.guide = 'Select the amount in the Single-trip fare field for the corresponding trip below, then enter the number of rides.';
+  words.ja.guide = '検索した金額を下の該当区間の「片道運賃」欄で選び、乗車回数を入力してください。';
+  words.ko.guide = '아래에서 해당 구간의 편도 운임으로 조회한 금액을 선택한 후 탑승 횟수를 입력하세요.';
+  const locale = () => document.documentElement.lang.slice(0, 2);
+  const phrase = (key, value) => (words[locale()] || words.zh)[key].replace('{n}', value);
+  const bilingual = () => ['en','ja','ko'].includes(locale());
+  const supportedLines = [...Array.from({length:18}, (_, i) => i + 1), 41];
+  function lineName(id) {
+    const zh = id === 41 ? '浦江线' : id === 51 ? '市域机场线' : id + ' 号线';
+    const en = id === 41 ? 'Pujiang Line' : id === 51 ? 'Airport Link Line' : 'Line ' + id;
+    return bilingual() ? zh + ' / ' + en : zh;
+  }
+  const stationService = 'https://m.shmetro.com/core/shmetro/mdstationinfoback_new.ashx?act=getAllStations';
+  const englishStationService = 'https://m.shmetro.com/core/shmetro_en/mdstationinfoback_new.ashx?act=getAllStations';
+  const fareService = 'https://m.shmetro.com/interface/plantrip/pt.aspx';
+  let stations = [];
+  let englishByName = new Map();
+  let stationRequest;
+  let activeQuery;
+  let statusKey = 'loading';
+  let quotes = [];
+
+  function stationLabel(name) {
+    const english = englishByName.get(name);
+    return bilingual() && english ? name + ' / ' + english : name;
+  }
+
+  function stationSearchKey(text) {
+    return text.normalize('NFKC').toLowerCase()
+      .replace(/\brd\b/g, 'road').replace(/\bave\b/g, 'avenue').replace(/\bhwy\b/g, 'highway')
+      .replace(/[^\p{L}\p{N}]+/gu, '');
+  }
+
+  function showStatus(key) {
+    statusKey = key;
+    status.textContent = key ? phrase(key) : '';
+  }
+
+  function showFares() {
+    result.replaceChildren(...quotes.map(({price, stops}) => {
+      const quote = document.createElement('div');
+      quote.className = 'fare-quote';
+      const heading = document.createElement('div');
+      heading.className = 'fare-quote-heading';
+      const label = document.createElement('span');
+      label.className = 'fare-result-label';
+      label.textContent = phrase('fare');
+      const amount = document.createElement('strong');
+      amount.className = 'fare-amount';
+      amount.textContent = phrase('amount', price);
+      heading.append(label, amount);
+      quote.append(heading);
+      if (stops.length) {
+        const route = document.createElement('ol');
+        route.className = 'fare-route';
+        stops.forEach(({name, lines}, index) => {
+          const stop = document.createElement('li');
+          const station = document.createElement('span');
+          station.textContent = stationLabel(name);
+          if (lines.length) {
+            const line = document.createElement('span');
+            line.className = 'fare-route-line';
+            line.textContent = '（' + lines.map(lineName).join(' → ') + '）';
+            station.append(line);
+          }
+          if (index > 0) {
+            const arrow = document.createElement('span');
+            arrow.className = 'fare-route-arrow';
+            arrow.setAttribute('aria-hidden', 'true');
+            arrow.textContent = '→';
+            stop.append(arrow);
+          }
+          stop.append(station);
+          route.append(stop);
+        });
+        quote.append(route);
+      }
+      return quote;
+    }));
+    result.hidden = !quotes.length;
+  }
+
+  function summarizeRoute(path, origin, destination) {
+    const legs = Array.isArray(path.transferStationList) ? path.transferStationList : [];
+    const stationLine = id => /^\d{4}$/.test(id) ? Number(String(id).slice(0, 2)) : 0;
+    const legLine = leg => Number(leg?.line) || stationLine(leg?.stationId);
+    const visited = Array.isArray(path.passStationList) ? path.passStationList : [];
+    const stops = [{name:origin.name, lines:[legLine(legs[0]) || stationLine(visited[0]?.stationId) || origin.line]}];
+    for (let i = 1; i < legs.length; i++) {
+      const name = legs[i]?.stationName;
+      if (typeof name !== 'string' || !name.trim()) continue;
+      const lines = [...new Set([legLine(legs[i - 1]), legLine(legs[i])].filter(Boolean))];
+      stops.push({name:name.trim(), lines});
+    }
+    stops.push({name:destination.name,
+      lines:[legLine(legs.at(-1)) || stationLine(visited.at(-1)?.stationId) || destination.line]});
+    return stops;
+  }
+
+  function collectQuotes(paths, origin, destination) {
+    const byPrice = new Map();
+    for (const path of paths) {
+      const price = Number(path?.price);
+      if (!Number.isFinite(price) || price <= 0 || byPrice.has(price)) continue;
+      byPrice.set(price, summarizeRoute(path, origin, destination));
+    }
+    return [...byPrice].sort(([a],[b]) => a - b).map(([price,stops]) => ({price,stops}));
+  }
+
+  function resetResult() {
+    activeQuery?.abort();
+    activeQuery = undefined;
+    submit.disabled = false;
+    quotes = [];
+    showFares();
+    showStatus(stations.length ? '' : 'loading');
+  }
+
+  function stationPicker(group) {
+    const endpoint = group.dataset.endpoint;
+    const search = group.querySelector('input');
+    const clear = group.querySelector('button');
+    const [line, station] = group.querySelectorAll('select');
+    const list = group.querySelector('.fare-suggestions');
+    const empty = group.querySelector('.fare-search-empty');
+    let matches = [];
+    let active = -1;
+
+    function syncClear() {
+      clear.disabled = !search.value && !line.value;
+    }
+
+    function paintLines() {
+      const selected = line.value;
+      line.replaceChildren(new Option(phrase('line'), ''), ...supportedLines.map(id => new Option(lineName(id), id)));
+      line.value = selected;
+      line.disabled = !stations.length;
+    }
+
+    function paintStations() {
+      const selected = station.value;
+      const records = stations.filter(item => item.line === Number(line.value));
+      station.replaceChildren(new Option(phrase('station'), ''), ...records.map(item => new Option(stationLabel(item.name), item.id)));
+      station.value = records.some(item => item.id === selected) ? selected : '';
+      station.disabled = !records.length;
+    }
+
+    function syncSelectedStation() {
+      const item = stations.find(record => record.id === station.value);
+      if (item) search.value = stationLabel(item.name);
+      station.title = item ? stationLabel(item.name) : '';
+      line.title = line.value ? lineName(Number(line.value)) : '';
+    }
+
+    function closeSuggestions() {
+      list.hidden = true;
+      empty.hidden = true;
+      active = -1;
+      search.setAttribute('aria-expanded', 'false');
+      search.removeAttribute('aria-activedescendant');
+    }
+
+    function selectStation(item) {
+      line.value = String(item.line);
+      paintStations();
+      station.value = item.id;
+      syncSelectedStation();
+      closeSuggestions();
+      syncClear();
+      resetResult();
+    }
+
+    function showSuggestions() {
+      const term = stationSearchKey(search.value);
+      closeSuggestions();
+      if (!term || station.value || !stations.length) return;
+      matches = stations.filter(item => item.searchKeys.some(key => key.includes(term)))
+        .sort((a,b) => Number(b.searchKeys.some(key => key.startsWith(term))) - Number(a.searchKeys.some(key => key.startsWith(term))))
+        .slice(0, 12);
+      list.replaceChildren(...matches.map((item, index) => {
+        const option = document.createElement('li');
+        option.id = list.id + '-' + index;
+        option.setAttribute('role','option');
+        option.setAttribute('aria-selected','false');
+        option.dataset.index = index;
+        const name = document.createElement('span');
+        name.textContent = stationLabel(item.name);
+        const label = document.createElement('small');
+        label.textContent = lineName(item.line);
+        option.append(name, label);
+        return option;
+      }));
+      list.hidden = !matches.length;
+      empty.hidden = Boolean(matches.length);
+      search.setAttribute('aria-expanded', String(Boolean(matches.length)));
+    }
+
+    search.addEventListener('input', () => {
+      line.value = '';
+      paintStations();
+      syncSelectedStation();
+      syncClear();
+      showSuggestions();
+      resetResult();
+    });
+    search.addEventListener('focus', showSuggestions);
+    search.addEventListener('blur', closeSuggestions);
+    list.addEventListener('pointerdown', event => event.preventDefault());
+    list.addEventListener('click', event => {
+      const option = event.target.closest('[data-index]');
+      if (option) selectStation(matches[Number(option.dataset.index)]);
+    });
+    search.addEventListener('keydown', event => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape') {
+        closeSuggestions();
+        return;
+      }
+      if (list.hidden) return;
+      if (event.key === 'Enter' && active >= 0) {
+        event.preventDefault();
+        selectStation(matches[active]);
+        return;
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      active = event.key === 'ArrowDown' ? Math.min(active + 1, matches.length - 1) :
+        (active <= 0 ? matches.length - 1 : active - 1);
+      [...list.children].forEach((option, i) => option.setAttribute('aria-selected', String(i === active)));
+      const option = list.children[active];
+      search.setAttribute('aria-activedescendant', option.id);
+      option.scrollIntoView({block:'nearest'});
+    });
+    clear.addEventListener('click', () => {
+      search.value = '';
+      line.value = '';
+      paintStations();
+      syncSelectedStation();
+      closeSuggestions();
+      syncClear();
+      resetResult();
+      search.focus();
+    });
+    line.addEventListener('change', () => {
+      search.value = '';
+      station.value = '';
+      paintStations();
+      syncSelectedStation();
+      closeSuggestions();
+      syncClear();
+      resetResult();
+    });
+    station.addEventListener('change', () => {
+      search.value = '';
+      syncSelectedStation();
+      closeSuggestions();
+      syncClear();
+      resetResult();
+    });
+
+    return {
+      get id(){ return station.value; },
+      paint(){
+        search.placeholder = phrase('search');
+        search.setAttribute('aria-label', phrase(endpoint) + ' · ' + phrase('search'));
+        clear.setAttribute('aria-label', phrase(endpoint) + ' · ' + phrase('clear'));
+        line.setAttribute('aria-label', phrase(endpoint) + ' · ' + phrase('line'));
+        station.setAttribute('aria-label', phrase(endpoint) + ' · ' + phrase('station'));
+        list.setAttribute('aria-label', phrase(endpoint));
+        empty.textContent = phrase('empty');
+        paintLines();
+        paintStations();
+        syncSelectedStation();
+        syncClear();
+        if (document.activeElement === search) showSuggestions();
+      }
+    };
+  }
+
+  const pickers = [...box.querySelectorAll('.fare-picker')].map(stationPicker);
+
+  function localize() {
+    box.querySelectorAll('[data-fare-label]').forEach(node => {
+      node.textContent = phrase(node.dataset.fareLabel);
+    });
+    pickers.forEach(picker => picker.paint());
+    showStatus(statusKey);
+    showFares();
+  }
+
+  function loadStations() {
+    if (!stationRequest) {
+      stationRequest = (async () => {
+        try {
+          const fetchStations = async url => {
+            const response = await fetch(url, {signal:AbortSignal.timeout(10000)});
+            if (!response.ok) throw new Error('Station service failed');
+            return response.json();
+          };
+          const [data, englishData] = await Promise.all([fetchStations(stationService), fetchStations(englishStationService)]);
+          const englishById = new Map(englishData.map(item => [item.key, item.value.trim()]));
+          const entries = data.filter(item => typeof item.value === 'string' && /^\d{4}$/.test(item.key))
+            .map(item => {
+              const name = item.value.trim();
+              const english = englishById.get(item.key) || '';
+              return {id:item.key, name, english, line:Number(item.key.slice(0, 2)),
+                searchKeys:[stationSearchKey(name), stationSearchKey(english)]};
+            });
+          const supported = entries.filter(item => supportedLines.includes(item.line));
+          const coveredLines = new Set(supported.map(item => item.line));
+          if (!supportedLines.every(id => coveredLines.has(id))) throw new Error('Incomplete station list');
+          englishByName = new Map(entries.filter(item => item.english).map(item => [item.name, item.english]));
+          stations = supported;
+          pickers.forEach(picker => picker.paint());
+        } catch (error) {
+          stationRequest = undefined;
+          throw error;
+        }
+      })();
+    }
+    return stationRequest;
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    resetResult();
+    const query = new AbortController();
+    activeQuery = query;
+    submit.disabled = true;
+    try {
+      if (!stations.length) await loadStations();
+      if (activeQuery !== query) return;
+      const [origin, destination] = pickers.map(picker => picker.id);
+      if (!origin || !destination) return showStatus('choose');
+      if (origin === destination) return showStatus('same');
+
+      showStatus('querying');
+      const weekday = new Intl.DateTimeFormat('en', {weekday:'short', timeZone:'Asia/Shanghai'}).format(new Date());
+      const week = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(weekday) + 1;
+      // Use the time and query mode of Shanghai Metro's public route-and-fare page.
+      const params = new URLSearchParams({func:'plantrip', startId:origin, endId:destination,
+        planTime:'00:59', week:String(week), ticket:'oneWay', type:'0'});
+      const timeout = setTimeout(() => query.abort(), 12000);
+      try {
+        const response = await fetch(fareService + '?' + params, {signal:query.signal});
+        if (!response.ok) throw new Error('Fare service failed');
+        const data = await response.json();
+        if (activeQuery !== query) return;
+        const paths = Array.isArray(data.pathList) ? data.pathList : [];
+        quotes = collectQuotes(paths, stations.find(item => item.id === origin), stations.find(item => item.id === destination));
+        showStatus(quotes.length ? '' : 'noFare');
+        showFares();
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch {
+      if (activeQuery === query) showStatus('error');
+    } finally {
+      if (activeQuery === query) {
+        activeQuery = undefined;
+        submit.disabled = false;
+      }
+    }
+  });
+
+  new MutationObserver(localize).observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
+  localize();
+  loadStations().then(() => {
+    if (!activeQuery && statusKey === 'loading') showStatus('');
+  }).catch(() => {
+    if (!activeQuery && statusKey === 'loading') showStatus('error');
+  });
+})();
+</script>
+
+  <div class="card" id="cardWork">
+    <div class="card-hd">
+      <h2 data-t="c2.t"><b>2</b> 工作日固定行程</h2>
+      <label class="sw"><input type="checkbox" id="cmpChk" autocomplete="off"><span data-t="c2.sw">新旧票价对比</span></label>
+    </div>
+    <div class="bar">
+      <span class="lb" data-t="c2.wd">每月工作日</span>
+      <input class="dayinput" id="wd" type="number" min="0" max="31" value="22">
+      <span class="lb" data-t="c2.day">天</span>
+      <div class="chips" id="wdChips">
+        <div class="chip" data-d="20">20</div>
+        <div class="chip" data-d="21">21</div>
+        <div class="chip" data-d="22">22</div>
+        <div class="chip" data-d="23">23</div>
+      </div>
+    </div>
+    <div class="hd"><span data-t="h.leg">行程<i class="wm">可自定义行程名</i></span><span class="num" data-t="h.mile">里程</span><span class="num hlab" data-t="h.fare">单程票价</span><span class="num ofare-h hlab" data-t="h.ofare">旧票价</span><span class="num hlab" data-t="h.perday">每天次数</span><span></span></div>
+    <div id="workRows"></div>
+    <button class="add" id="addWork" data-t="add.leg">+ 添加一段</button>
+    <div class="sum" id="workSum"></div>
+  </div>
+
+  <div class="card" id="cardOther">
+    <h2 data-t="c3.t"><b>3</b> 非工作日 / 临时出行 <i>按每月总次数填，不用管具体哪天</i></h2>
+    <div class="hd"><span data-t="h.leg">行程<i class="wm">可自定义行程名</i></span><span class="num" data-t="h.mile">里程</span><span class="num hlab" data-t="h.fare">单程票价</span><span class="num ofare-h hlab" data-t="h.ofare">旧票价</span><span class="num hlab" data-t="h.permonth">每月次数</span><span></span></div>
+    <div id="otherRows"></div>
+    <button class="add" id="addOther" data-t="add.leg">+ 添加一段</button>
+    <div class="sum" id="otherSum"></div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l" data-t="k.n">每月总乘次</div><div class="v" id="kN">—</div></div>
+    <div class="kpi base"><div class="l" data-t="k.cash">原价（满额优惠）</div><div class="v" id="kCash">—<small>元</small></div></div>
+    <div class="kpi best"><div class="l" data-t="k.best">最优方案月支出</div><div class="v" id="kBest">—<small>元</small></div></div>
+    <div class="kpi best"><div class="l" data-t="k.per">折合每程</div><div class="v" id="kPer">—<small>元</small></div></div>
+    <div class="kpi best"><div class="l" data-t="k.save">每月省</div><div class="v" id="kSave">—<small>元</small></div></div>
+    <div class="kpi best"><div class="l" data-t="k.year">全年省</div><div class="v" id="kYear">—<small>元</small></div></div>
+  </div>
+
+  <div class="cmp-wrap" id="cmpWrap"><div class="cmp-clip"><div class="cmp" id="cmpBox"></div></div></div>
+
+  <div class="note" id="advice"></div>
+
+  <div class="card">
+    <h2 data-t="c4.t"><b>4</b> 方案对比 <i>计次票按乘次扣、不分距离；本表按「计次票用在高价段」测算，实际刷哪一程由你自己选。用不完的计次票次数不退款、到期作废</i></h2>
+    <table class="t-plan">
+      <thead><tr><th data-t="th.plan">方案</th><th class="num" data-t="th.cover">计次票覆盖</th><th class="num" data-t="th.rest">原价补</th><th class="num" data-t="th.unit">折合单次</th><th class="num" data-t="th.month">月支出</th><th class="num" data-t="th.vs">对比原价</th></tr></thead>
+      <tbody id="optBody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 data-t="c5.t"><b>5</b> 分段该不该用计次票</h2>
+    <table class="t-leg">
+      <thead><tr><th data-t="th.seg">行程段</th><th class="num" data-t="th.single">单程</th><th class="num" data-t="th.mcount">月乘次</th><th class="num" data-t="th.mcost">月支出</th><th style="padding-left:18px" data-t="th.advice">建议</th></tr></thead>
+      <tbody id="legBody"></tbody>
+    </table>
+    <div class="sum" id="legNote"></div>
+
+    <details class="buy">
+      <summary>
+        <span class="buy-t" data-t="buy.t">计次票怎么买、怎么用<i>5 个线上入口 · 车站不售</i></span>
+        <span class="buy-cta"><svg viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l4 4 4-4"/></svg></span>
+      </summary>
+      <div class="in">
+        <div class="buy-form"><b data-t="buy.qr">电子二维码</b><span data-t="buy.qrd">Metro 大都会 / 上海交通卡 / 随申行 购买，展示「计次票二维码」刷码进出站</span></div>
+        <div class="buy-form"><b data-t="buy.card">实体银联卡</b><span data-t="buy.cardd">Metro 大都会 / 云闪付 买权益，绑 62 开头银联 IC 卡（含手机 Pay）刷卡进出站</span></div>
+        <ul>
+          <li data-t="buy.b1">车站现场不售，工行上海市分行网点只提供购票咨询，不是代售点。</li>
+          <li data-t="buy.b2"><b>买完不会自动生效</b>，须在购买后 7 个自然日内手动激活，有效期自激活当日起 30 个自然日；未激活无法刷码或识别。</li>
+          <li data-t="buy.b3">一人一码一设备，同一身份证同时只能持一份，用完可立即续购。</li>
+          <li data-t="buy.b4">实体卡激活后，刷这张卡<b>默认扣次数</b>；不想扣需在「我的银联卡计次票」里关掉权益启用。建议开通小额免密，否则超范围补扣会形成欠费。</li>
+          <li data-t="buy.b5">进出站超 4 小时的超时费不能用次数抵；上海火车站、南京西路、虹桥 2 号航站楼、长清路、曹杨路 5 个虚拟换乘站，30 分钟内出站换乘只扣 1 个乘次。</li>
+          <li data-t="buy.b6">可享 P+R 停车优惠；不与满额优惠、公交换乘 1 元优惠同享；可与市域计次票组合使用，合成一个码、各扣 1 次。</li>
+          <li data-t="buy.b7">剩余次数、有效期、退票、电子发票均在原购买渠道办理。</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2 data-t="c6.t"><b>6</b> 多日游 · 日票怎么买 <i>按天填行程，自动找「一日票 / 三日票 / 原价」的最优组合</i></h2>
+    <div id="tripDays"></div>
+    <button class="add" id="addTripDay" data-t="add.day">+ 添加一天</button>
+
+    <div class="verdict" id="tripVerdict" style="margin-top:14px"></div>
+
+    <table class="t-trip" style="margin-top:14px">
+      <thead><tr><th data-t="th.buy">买法</th><th class="num" data-t="th.total">总花费</th><th class="num" data-t="th.vs">对比原价</th></tr></thead>
+      <tbody id="tripOpts"></tbody>
+    </table>
+
+    <div class="plan">
+      <table class="t-trip t-trip-plan" style="margin-top:6px">
+        <thead><tr><th id="planHead" data-t="plan.off">逐日安排</th><th class="num" data-t="th.cover2">覆盖</th><th class="num" data-t="th.orig">原价</th><th class="num" data-t="th.paid">实付</th></tr></thead>
+        <tbody id="tripPlan"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    <div data-t="foot"></div>
+  </footer>
+</div>
+
+<script>
+/* ---------- 多语言 ---------- */
+const I18N = {
+zh:{
+ 'doc.title':'上海地铁省钱计算器',
+ 'brand':'上海地铁 <span>省钱计算器</span>',
+ 'sub':'2026 年 12 月 1 日起执行的新票价机制 · 支持多段行程 / 非通勤出行 / 计次票择优分配<br>依据：沪交财〔2026〕477 号批复、上海地铁官网配套优惠措施',
+ 'theme.auto':'跟随系统','theme.light':'浅色模式','theme.dark':'黑暗模式','theme.aria':'主题模式','lang.aria':'切换语言',
+ 'c1.t':'<b>1</b> 先查票价','c1.s1':'点击打开官方票价查询页，选定<b>出发站</b>和<b>到达站</b>','c1.s2':'页面会给出单程票价，同时可看预计用时与换乘方案','c1.s3':'把票价填到下面的表格里，再填次数','c1.b':'点击查询<i class="arw">↗</i>',
+ 'c2.t':'<b>2</b> 工作日固定行程','c2.sw':'新旧票价对比','c2.wd':'每月工作日','c2.day':'天',
+ 'h.leg':'行程<i class="wm">可自定义行程名</i>','h.mile':'里程','h.fare':'单程票价','h.ofare':'旧票价','h.perday':'每天次数','add.leg':'+ 添加一段',
+ 'c3.t':'<b>3</b> 非工作日 / 临时出行 <i>按每月总次数填，不用管具体哪天</i>','h.permonth':'每月次数',
+ 'k.n':'每月总乘次','k.cash':'原价（满额优惠）','k.best':'最优方案月支出','k.per':'折合每程','k.save':'每月省','k.year':'全年省',
+ 'c4.t':'<b>4</b> 方案对比 <i>计次票按乘次扣、不分距离；本表按「计次票用在高价段」测算，实际刷哪一程由你自己选。用不完的计次票次数不退款、到期作废</i>',
+ 'th.plan':'方案','th.cover':'计次票覆盖','th.rest':'原价补','th.unit':'折合单次','th.month':'月支出','th.vs':'对比原价','badge':'最优',
+ 'o.cash':'原价（满额优惠）','o.combo':'组合票',
+ 'c5.t':'<b>5</b> 分段该不该用计次票','th.seg':'行程段','th.single':'单程','th.mcount':'月乘次','th.mcost':'月支出','th.advice':'建议',
+ 'a.pass':'用计次票覆盖','a.cash':'原价刷交通卡（用票必亏）','a.mix':'{c} 程用计次票，{r} 程刷交通卡',
+ 'n.buy':'计次票共 <b>{k}</b> 次，按单程票价从高到低分配：先满足高价段，剩余次数再往低价段排。','n.none':'当前最优方案是不买计次票，全部刷交通卡或乘车码。',
+ 'buy.t':'计次票怎么买、怎么用<i>5 个线上入口 · 车站不售</i>','buy.qr':'电子二维码','buy.card':'实体银联卡',
+ 'buy.qrd':'Metro 大都会 / 上海交通卡 / 随申行 购买，展示「计次票二维码」刷码进出站',
+ 'buy.cardd':'Metro 大都会 / 云闪付 买权益，绑 62 开头银联 IC 卡（含手机 Pay）刷卡进出站',
+ 'buy.b1':'车站现场不售，工行上海市分行网点只提供购票咨询，不是代售点。',
+ 'buy.b2':'<b>买完不会自动生效</b>，须在购买后 7 个自然日内手动激活；有效期自激活当日起 30 个自然日，未激活无法刷码。',
+ 'buy.b3':'一人一码一设备，同一身份证同时只能持一份，用完可立即续购。',
+ 'buy.b4':'实体卡激活后，刷这张卡<b>默认扣次数</b>；不想扣需在「我的银联卡计次票」里关掉权益启用。建议开通小额免密，否则超范围补扣会形成欠费。',
+ 'buy.b5':'进出站超 4 小时的超时费不能用次数抵；上海火车站、南京西路、虹桥 2 号航站楼、长清路、曹杨路 5 个虚拟换乘站，30 分钟内出站换乘只扣 1 个乘次。',
+ 'buy.b6':'可享 P+R 停车优惠；不与满额优惠、公交换乘 1 元优惠同享；可与市域计次票组合使用，合成一个码、各扣 1 次。',
+ 'buy.b7':'剩余次数、有效期、退票、电子发票均在原购买渠道办理。',
+ 'c6.t':'<b>6</b> 多日游 · 日票怎么买 <i>按天填行程，自动找「一日票 / 三日票 / 原价」的最优组合</i>',
+ 'add.day':'+ 添加一天','del.day':'删除当天','d.label':'第 {n} 天','d.sum':'当天 <b>{x}</b> 元','d.empty':'当天无行程',
+ 'th.cover2':'覆盖','th.orig':'原价','th.paid':'实付',
+ 'plan.on':'最优组合 · 逐日安排','plan.off':'逐日安排','ty.t':'三日票','ty.d':'一日票','ty.c':'原价','perTrip':'逐程买',
+ 'o.allcash':'全程按原价','o.allday':'每天一张一日票（{n} 张）','o.allthree':'全买三日票（{m} 张）','o.best':'最优组合',
+ 'foot':'口径：① 一个「月」按 30 天计，正好等于计次票的有效期；② 第 2–5 部分的原价已计入满额优惠——同一支付渠道每自然月累计满 90 元后，超出部分 9 折（按「超出部分打折」口径计算，与实际扣款存在几元的临界误差）；③ 第 6 部分为便于比较，原价按各程票价直接累加，未叠加满额优惠；④ 计次票、日票均不与满额优惠、公交换乘优惠（1 元）同享，本表未含公交换乘；⑤ 不含磁浮线、金山铁路、市域机场线；⑥ 计次票每自然年限退 3 次，未激活 7 天内自动全额退款。',
+ 'e.note':'填入至少一段行程后开始计算。','e.trip':'填入任意一天的行程后开始计算。','e.rows':'请先填写行程',
+ 'x.buy':'<b>结论：买「{pkg}」（{price} 元），每月省 {save} 元，全年省 {year} 元。</b>',
+ 's.full':'{names} 用计次票覆盖','s.part':'{name}（{fare} 元）{n} 程中 {c} 程用计次票，其余原价刷交通卡或乘车码','s.zero':'{names} 原价刷交通卡或乘车码','s.all':'<b class="hl">全部行程</b>用计次票覆盖',
+ 'x.none':'<b>结论：不买计次票，全部刷交通卡或乘车码。</b>','x.none2':'你每月 {n} 程，均价 {x} 元，买计次票反而更贵。',
+ 'sum.work':'每个工作日 {n} 程（票价合计 {x} 元）→ 每月 {d} 天共 {N} 程','sum.other':'每月非通勤 {n} 程（票价合计 {x} 元）',
+ 'cmp.b':'涨价前 · 每月','cmp.nc':'现在 · 按原价','cmp.nb':'现在 · 最优方案','cmp.os':'旧票价逐程累加',
+ 'cmp.note':'旧规则按 2026 年 12 月 1 日前执行：同一渠道当月累计满 70 元后 9 折，当时无计次票。差额为「现在 − 涨价前」。',
+ 'cmp.more':'多花 {x} 元（+{p}%）','cmp.less':'少花 {x} 元（−{p}%）','cmp.flat':'持平',
+ 'cmp.miss':'还有 {n} 段行程未填旧票价','cmp.hint':'把表格里每段的「旧票价」选上（3–15 元，就是 12 月 1 日前你每次实际付的钱），即可显示差额。系统不做推测——新票价档比旧档细，自动反推会出错。',
+ 'tr.best':'<b>最优：{plan}，合计 {x} 元。</b>','tr.save':'　比全程按原价省 <span class="green">{x} 元</span>。','tr.same':'　和全程按原价一样，不用买日票。',
+ 'tr.note':'三日票自首次进站起 72 小时内不限次，需覆盖连续 3 天；原价按各程票价累加，未计满额优惠。'
+},
+en:{
+ 'doc.title':'Shanghai Metro Fare Calculator',
+ 'brand':'Shanghai Metro <span>Fare Calculator</span>',
+ 'sub':'New fares from 1 Dec 2026 · multi-leg trips, occasional travel, ride-pass allocation<br>Sources: Shanghai Transport approval No.477, Shanghai Metro official discount rules',
+ 'theme.auto':'System','theme.light':'Light','theme.dark':'Dark','theme.aria':'Theme','lang.aria':'Switch language',
+ 'c1.t':'<b>1</b> Check the fare first','c1.s1':'Open the official fare page and choose your <b>origin</b> and <b>destination</b>','c1.s2':'It shows the single-ride fare, travel time and transfers','c1.s3':'Enter the fare and ride count in the table below','c1.b':'Check now<i class="arw">↗</i>',
+ 'c2.t':'<b>2</b> Weekday trips','c2.sw':'Compare old fares','c2.wd':'Workdays per month','c2.day':'days',
+ 'h.leg':'Trip<i class="wm">custom name</i>','h.mile':'Distance','h.fare':'Fare','h.ofare':'Old fare','h.perday':'Rides/day','add.leg':'+ Add trip',
+ 'c3.t':'<b>3</b> Weekends / occasional <i>total rides per month</i>','h.permonth':'Rides/month',
+ 'k.n':'Rides per month','k.cash':'Full price','k.best':'Best plan','k.per':'Per ride','k.save':'Saved / month','k.year':'Saved / year',
+ 'c4.t':'<b>4</b> Plan comparison <i>Each gate entry costs one ride regardless of distance; this table assumes the pass is used on the priciest trips. Unused rides expire with no refund.</i>',
+ 'th.plan':'Plan','th.cover':'Pass covers','th.rest':'Paid at full','th.unit':'Per ride','th.month':'Monthly','th.vs':'vs full price','badge':'Best',
+ 'o.cash':'Full price','o.combo':'Combo',
+ 'c5.t':'<b>5</b> Which trips should use the pass','th.seg':'Trip','th.single':'Fare','th.mcount':'Rides','th.mcost':'Monthly','th.advice':'Advice',
+ 'a.pass':'Use the pass','a.cash':'Pay full price','a.mix':'{c} by pass, {r} by card',
+ 'n.buy':'The pass covers <b>{k}</b> rides, assigned from the highest fare down: priciest trips first, leftover rides to cheaper ones.','n.none':'Best plan is no pass — pay every trip at full price.',
+ 'buy.t':'How to buy and use the pass<i>5 online channels · not sold at stations</i>','buy.qr':'QR code','buy.card':'UnionPay card',
+ 'buy.qrd':'Buy in Metro Daduhui / Shanghai Transit Card / Suishenxing, then scan the pass QR at the gate',
+ 'buy.cardd':'Buy in Metro Daduhui / UnionPay, bind a UnionPay IC card (phone Pay works) and tap at the gate',
+ 'buy.b1':'Not sold at stations. ICBC branches only give purchase advice, they are not resellers.',
+ 'buy.b2':'<b>It does not activate itself.</b> Activate manually within 7 days of purchase; valid 30 calendar days from activation.',
+ 'buy.b3':'One person, one code, one device. One pass per ID at a time; buy again once used up.',
+ 'buy.b4':'A bound card uses the pass by default. Turn the benefit off in the app to pay cash instead. Enable small-amount no-password payment, or top-ups for out-of-scope trips will fail.',
+ 'buy.b5':'Stays over 4 hours cannot be covered by pass rides. At the 5 virtual-transfer stations, a transfer within 30 minutes counts as one ride.',
+ 'buy.b6':'Works with P+R parking. Cannot stack with the 90-yuan discount or the 1-yuan bus transfer discount. Can be combined with the regional pass.',
+ 'buy.b7':'Remaining rides, refunds and e-invoices are handled in the original purchase channel.',
+ 'c6.t':'<b>6</b> Multi-day trips · day passes <i>enter each day, we find the best mix of 1-day / 3-day passes and full price</i>',
+ 'add.day':'+ Add a day','del.day':'Remove day','d.label':'Day {n}','d.sum':'<b>{x}</b> that day','d.empty':'No trips',
+ 'th.cover2':'Covers','th.orig':'Full price','th.paid':'Paid',
+ 'plan.on':'Best plan · day by day','plan.off':'Day by day','ty.t':'3-day pass','ty.d':'1-day pass','ty.c':'Full price','perTrip':'per ride',
+ 'o.allcash':'All at full price','o.allday':'One 1-day pass per day ({n})','o.allthree':'All 3-day passes ({m})','o.best':'Best mix',
+ 'foot':'Notes: (1) A month counts as 30 days, matching pass validity. (2) Sections 2-5 include the monthly discount: 10% off the amount above 90 yuan per payment channel; small rounding differences may occur. (3) Section 6 sums fares without the discount for comparability. (4) Passes and day passes cannot stack with the 90-yuan discount or the 1-yuan bus transfer discount; bus transfers are not included. (5) Maglev, Jinshan Railway and the airport link are excluded. (6) The pass allows 3 refunds per calendar year; unactivated passes are fully refunded within 7 days.',
+ 'e.note':'Enter at least one trip to start.','e.trip':'Enter trips for any day to start.','e.rows':'Enter trips first',
+ 'x.buy':'<b>Conclusion: buy the {pkg} ({price} yuan) — save {save} yuan a month, {year} a year.</b>',
+ 's.full':'{names} — use the pass','s.part':'{name} ({fare} yuan): {c} of {n} rides by pass, the rest at full price','s.zero':'{names} — pay full price','s.all':'<b class="hl">All trips</b> — use the pass',
+ 'x.none':'<b>Conclusion: skip the pass, pay full price.</b>','x.none2':'{n} rides a month at {x} yuan on average — the pass would cost more.',
+ 'sum.work':'{n} rides per workday (fares {x} yuan) → {N} rides over {d} days','sum.other':'{n} occasional rides a month (fares {x} yuan)',
+ 'cmp.b':'Before · monthly','cmp.nc':'Now · full price','cmp.nb':'Now · best plan','cmp.os':'Old fares summed',
+ 'cmp.note':'Old rules before 1 Dec 2026: 10% off once the monthly total per channel reached 70 yuan. No pass existed then. The gap is now minus before.',
+ 'cmp.more':'+{x} yuan ({p}%)','cmp.less':'−{x} yuan ({p}%)','cmp.flat':'Same',
+ 'cmp.miss':'{n} trips still missing the old fare','cmp.hint':'Enter the old fare for every trip (3-15 yuan, what you paid before 1 Dec). We do not guess: new fare bands are finer, so back-calculation would be wrong.',
+ 'tr.best':'<b>Best: {plan} — {x} yuan total.</b>','tr.save':'　Saves <span class="green">{x} yuan</span> vs paying full price.','tr.same':'　Same as paying full price — no day pass needed.',
+ 'tr.note':'A 3-day pass covers 72 hours from first entry and must span 3 consecutive days. Fares are summed without the monthly discount.'
+},
+ja:{
+ 'doc.title':'上海メトロ 運賃計算機',
+ 'brand':'上海メトロ <span>運賃計算機</span>',
+ 'sub':'2026年12月1日からの新運賃制度 · 複数区間・非通勤・回数票の最適配分に対応<br>根拠：上海市交通委員会 認可第477号、上海メトロ公式割引規則',
+ 'theme.auto':'システム','theme.light':'ライト','theme.dark':'ダーク','theme.aria':'テーマ','lang.aria':'言語を切り替え',
+ 'c1.t':'<b>1</b> まず運賃を調べる','c1.s1':'公式運賃検索ページを開き、<b>乗車駅</b>と<b>降車駅</b>を選びます','c1.s2':'片道運賃のほか、所要時間と乗換案内も表示されます','c1.s3':'運賃と回数を下の表に入力します','c1.b':'運賃検索<i class="arw">↗</i>',
+ 'c2.t':'<b>2</b> 平日の定期区間','c2.sw':'旧運賃と比較','c2.wd':'月の勤務日数','c2.day':'日',
+ 'h.leg':'区間<i class="wm">名前は変更可</i>','h.mile':'距離','h.fare':'片道運賃','h.ofare':'旧運賃','h.perday':'1日の回数','add.leg':'+ 区間を追加',
+ 'c3.t':'<b>3</b> 休日・臨時利用 <i>月の合計回数を入力</i>','h.permonth':'月の回数',
+ 'k.n':'月の総乗車回数','k.cash':'通常運賃','k.best':'最適案の月額','k.per':'1回あたり','k.save':'月の節約','k.year':'年間の節約',
+ 'c4.t':'<b>4</b> 方案比較 <i>回数票は距離に関係なく1回1コマ；高額区間から使う前提で試算。未使用分は返金なしで失効</i>',
+ 'th.plan':'方案','th.cover':'回数票で充当','th.rest':'通常運賃','th.unit':'1回単価','th.month':'月額','th.vs':'通常比','badge':'最適',
+ 'o.cash':'通常運賃','o.combo':'組合せ',
+ 'c5.t':'<b>5</b> 区間ごとに回数票を使うべきか','th.seg':'区間','th.single':'片道','th.mcount':'月回数','th.mcost':'月額','th.advice':'提案',
+ 'a.pass':'回数票で充当','a.cash':'通常運賃で乗車','a.mix':'{c}回は回数票、{r}回は交通カード',
+ 'n.buy':'回数票は<b>{k}</b>回分。運賃の高い順に割り当て、余りは安い区間へ回します。','n.none':'現状は回数票を買わず、すべて通常運賃が最適です。',
+ 'buy.t':'回数票の買い方・使い方<i>オンライン5窓口 · 駅では販売なし</i>','buy.qr':'QRコード','buy.card':'銀聯カード',
+ 'buy.qrd':'Metro大都会 / 上海交通カード / 随申行 で購入。回数票QRを改札でかざす',
+ 'buy.cardd':'Metro大都会 / 雲閃付 で権益を購入し、銀聯ICカード（スマホPay可）を改札にかざす',
+ 'buy.b1':'駅での販売はありません。工商銀行の支店は購入相談のみで、販売窓口ではありません。',
+ 'buy.b2':'<b>購入だけでは有効になりません。</b>購入から7日以内に手動で有効化。有効化日から30日間有効です。',
+ 'buy.b3':'一人・一コード・一機器。同一IDで同時に1枚のみ、使い切れば再購入できます。',
+ 'buy.b4':'カードを紐付けると既定で回数票が使われます。使わない場合はアプリで権益をOFFに。少額決済の暗証番号不要設定を推奨（範囲外の追加運賃が決済できず未払いになります）。',
+ 'buy.b5':'入出場が4時間を超えると回数票では精算できません。5つの仮想乗換駅では30分以内の乗換は1回扱いです。',
+ 'buy.b6':'P+R駐車優待あり。90元割引・バス乗換1元割引との併用不可。市域回数票とは組合せ可。',
+ 'buy.b7':'残回数・返金・電子領収書は購入した窓口で手続きします。',
+ 'c6.t':'<b>6</b> 数日旅行 · 一日券の買い方 <i>日ごとに入力し、1日券 / 3日券 / 通常運賃の最適な組合せを算出</i>',
+ 'add.day':'+ 日を追加','del.day':'この日を削除','d.label':'{n}日目','d.sum':'当日 <b>{x}</b> 元','d.empty':'予定なし',
+ 'th.cover2':'対象','th.orig':'通常運賃','th.paid':'実払',
+ 'plan.on':'最適案 · 日別内訳','plan.off':'日別内訳','ty.t':'3日券','ty.d':'1日券','ty.c':'通常運賃','perTrip':'都度払い',
+ 'o.allcash':'すべて通常運賃','o.allday':'毎日1日券（{n}枚）','o.allthree':'すべて3日券（{m}枚）','o.best':'最適な組合せ',
+ 'foot':'前提：① 1か月は30日で計算（回数票の有効期間と同じ）。② 第2〜5節の通常運賃には90元割引を反映——同一決済手段で月90元を超えた分が1割引（区切りにより数円の誤差）。③ 第6節は比較のため割引を入れず単純合計。④ 回数票・一日券は90元割引・バス乗換1元割引と併用不可、バス乗換は含みません。⑤ リニア・金山鉄道・空港連絡線は対象外。⑥ 回数票の返金は年3回まで、未使用は7日以内なら全額返金。',
+ 'e.note':'区間を1つ以上入力すると計算します。','e.trip':'いずれかの日の区間を入力すると計算します。','e.rows':'先に区間を入力してください',
+ 'x.buy':'<b>結論：「{pkg}」（{price} 元）を購入、月 {save} 元・年間 {year} 元の節約。</b>',
+ 's.full':'{names} は回数票で充当','s.part':'{name}（{fare} 元）は {n} 回中 {c} 回を回数票、残りは通常運賃','s.zero':'{names} は通常運賃で乗車','s.all':'<b class="hl">全区間</b>を回数票で充当',
+ 'x.none':'<b>結論：回数票は買わず、すべて通常運賃で。</b>','x.none2':'月 {n} 回・平均 {x} 元では、回数票のほうが高くなります。',
+ 'sum.work':'1勤務日 {n} 回（運賃計 {x} 元）→ 月 {d} 日で {N} 回','sum.other':'月の非通勤 {n} 回（運賃計 {x} 元）',
+ 'cmp.b':'値上げ前 · 月額','cmp.nc':'現在 · 通常運賃','cmp.nb':'現在 · 最適案','cmp.os':'旧運賃の累計',
+ 'cmp.note':'旧規則（2026年12月1日前）：同一決済手段で月70元を超えた分が1割引。当時回数票はなし。差額は「現在 − 値上げ前」。',
+ 'cmp.more':'+{x} 元（+{p}%）','cmp.less':'−{x} 元（−{p}%）','cmp.flat':'同じ',
+ 'cmp.miss':'旧運賃が未入力の区間が {n} 件','cmp.hint':'各区分の「旧運賃」（3〜15元、12月1日前に実際に支払った額）を選ぶと差額が出ます。新運賃は区分が細かいため自動推定はしません（誤るため）。',
+ 'tr.best':'<b>最適：{plan}、合計 {x} 元。</b>','tr.save':'　通常運賃より <span class="green">{x} 元</span>お得。','tr.same':'　通常運賃と同じで、一日券は不要です。',
+ 'tr.note':'3日券は初回入場から72時間・連続3日が対象。通常運賃は割引なしの単純合計です。'
+},
+ko:{
+ 'doc.title':'상하이 지하철 요금 계산기',
+ 'brand':'상하이 지하철 <span>요금 계산기</span>',
+ 'sub':'2026년 12월 1일 시행 새 요금제 · 다구간·비통근·회수권 최적 배분 지원<br>근거: 상하이시 교통위원회 승인 제477호, 상하이 지하철 공식 할인 규정',
+ 'theme.auto':'시스템','theme.light':'라이트','theme.dark':'다크','theme.aria':'테마','lang.aria':'언어 전환',
+ 'c1.t':'<b>1</b> 먼저 요금 확인','c1.s1':'공식 요금 조회 페이지를 열고 <b>출발역</b>과 <b>도착역</b>을 선택하세요','c1.s2':'편도 요금과 예상 시간, 환승 안내가 표시됩니다','c1.s3':'요금과 횟수를 아래 표에 입력하세요','c1.b':'요금 조회<i class="arw">↗</i>',
+ 'c2.t':'<b>2</b> 평일 고정 구간','c2.sw':'기존 요금 비교','c2.wd':'월 근무일수','c2.day':'일',
+ 'h.leg':'구간<i class="wm">이름 수정 가능</i>','h.mile':'거리','h.fare':'편도 요금','h.ofare':'기존 요금','h.perday':'일일 횟수','add.leg':'+ 구간 추가',
+ 'c3.t':'<b>3</b> 주말·비정기 이동 <i>월 총 횟수로 입력</i>','h.permonth':'월 횟수',
+ 'k.n':'월 총 이용 횟수','k.cash':'정상 요금','k.best':'최적안 월 지출','k.per':'회당 환산','k.save':'월 절감','k.year':'연간 절감',
+ 'c4.t':'<b>4</b> 방안 비교 <i>회수권은 거리와 무관하게 1회 차감, 고가 구간부터 쓰는 전제로 계산. 미사용 횟수는 환불 없이 소멸</i>',
+ 'th.plan':'방안','th.cover':'회수권 차감','th.rest':'정상 요금','th.unit':'회당 단가','th.month':'월 지출','th.vs':'정상 대비','badge':'최적',
+ 'o.cash':'정상 요금','o.combo':'조합권',
+ 'c5.t':'<b>5</b> 구간별 회수권 사용 여부','th.seg':'구간','th.single':'편도','th.mcount':'월 횟수','th.mcost':'월 지출','th.advice':'권장',
+ 'a.pass':'회수권으로 차감','a.cash':'정상 요금으로 이용','a.mix':'{c}회 회수권, {r}회 교통카드',
+ 'n.buy':'회수권 <b>{k}</b>회를 요금이 높은 순서대로 배분하고, 남는 횟수는 저가 구간으로 넘깁니다.','n.none':'현재는 회수권 없이 정상 요금이 가장 저렴합니다.',
+ 'buy.t':'회수권 구매·사용 방법<i>온라인 5개 경로 · 역에서 판매 안 함</i>','buy.qr':'QR 코드','buy.card':'유니온페이 카드',
+ 'buy.qrd':'Metro大都会 / 상하이교통카드 / 随申行 에서 구매 후 개찰구에서 회수권 QR 제시',
+ 'buy.cardd':'Metro大都会 / 云闪付 에서 권익 구매 후 유니온페이 IC카드(휴대폰 Pay 포함)로 개찰구 통과',
+ 'buy.b1':'역에서는 판매하지 않습니다. 공상은행 지점은 구매 상담만 제공하며 판매처가 아닙니다.',
+ 'buy.b2':'<b>구매만으로는 활성화되지 않습니다.</b> 구매 후 7일 이내 직접 활성화해야 하며, 활성화일부터 30일간 유효합니다.',
+ 'buy.b3':'1인 1코드 1기기. 동일 신분증으로 1매만 보유 가능하며, 소진 후 재구매할 수 있습니다.',
+ 'buy.b4':'카드를 연동하면 기본으로 회수권이 차감됩니다. 원치 않으면 앱에서 권익을 꺼야 합니다. 소액 비밀번호 생략을 켜두지 않으면 범위 초과 추가 요금 결제가 실패해 미납이 생깁니다.',
+ 'buy.b5':'입출구 간 4시간 초과 시 초과 요금은 횟수로 낼 수 없습니다. 가상환승 5개 역에서 30분 내 환승은 1회로 계산됩니다.',
+ 'buy.b6':'P+R 주차 혜택 가능. 90위안 할인·버스 환승 1위안 할인과 중복 불가. 광역 회수권과는 조합 가능.',
+ 'buy.b7':'잔여 횟수·환불·전자영수증은 구매한 경로에서 처리합니다.',
+ 'c6.t':'<b>6</b> 여러 날 여행 · 일일권 <i>날짜별로 입력하면 1일권 / 3일권 / 정상 요금 최적 조합을 계산</i>',
+ 'add.day':'+ 하루 추가','del.day':'이 날 삭제','d.label':'{n}일차','d.sum':'당일 <b>{x}</b> 위안','d.empty':'일정 없음',
+ 'th.cover2':'대상','th.orig':'정상 요금','th.paid':'실지출',
+ 'plan.on':'최적안 · 일자별','plan.off':'일자별','ty.t':'3일권','ty.d':'1일권','ty.c':'정상 요금','perTrip':'건별 결제',
+ 'o.allcash':'전부 정상 요금','o.allday':'매일 1일권({n}장)','o.allthree':'전부 3일권({m}장)','o.best':'최적 조합',
+ 'foot':'기준: ① 한 달은 30일로 계산(회수권 유효기간과 동일). ② 2~5절 정상 요금에는 90위안 할인 반영 — 동일 결제수단 월 90위안 초과분 10% 할인(구간에 따라 수 위안 오차). ③ 6절은 비교를 위해 할인 없이 단순 합산. ④ 회수권·일일권은 90위안 할인·버스 환승 1위안 할인과 중복 불가, 버스 환승 미포함. ⑤ 자기부상·진산철도·공항선 제외. ⑥ 회수권 환불은 연 3회, 미활성은 7일 내 전액 환불.',
+ 'e.note':'구간을 하나 이상 입력하면 계산합니다.','e.trip':'아무 날짜에 구간을 입력하면 계산합니다.','e.rows':'먼저 구간을 입력하세요',
+ 'x.buy':'<b>결론: 「{pkg}」({price}위안) 구매 — 월 {save}위안, 연 {year}위안 절감.</b>',
+ 's.full':'{names} 회수권으로 차감','s.part':'{name}({fare}위안) {n}회 중 {c}회 회수권, 나머지 정상 요금','s.zero':'{names} 정상 요금으로 이용','s.all':'<b class="hl">모든 구간</b> 회수권으로 차감',
+ 'x.none':'<b>결론: 회수권을 사지 않고 전부 정상 요금.</b>','x.none2':'월 {n}회, 평균 {x}위안이라 회수권이 오히려 비쌉니다.',
+ 'sum.work':'근무일당 {n}회(요금 합계 {x}위안) → 월 {d}일 {N}회','sum.other':'월 비통근 {n}회(요금 합계 {x}위안)',
+ 'cmp.b':'인상 전 · 월','cmp.nc':'현재 · 정상 요금','cmp.nb':'현재 · 최적안','cmp.os':'기존 요금 단순 합산',
+ 'cmp.note':'기존 규칙(2026년 12월 1일 이전): 동일 결제수단 월 70위안 초과분 10% 할인. 당시 회수권 없음. 차액은 현재 − 인상 전.',
+ 'cmp.more':'+{x}위안({p}%)','cmp.less':'−{x}위안({p}%)','cmp.flat':'동일',
+ 'cmp.miss':'기존 요금을 입력하지 않은 구간 {n}개','cmp.hint':'각 구간의 기존 요금(3~15위안, 12월 1일 전 실제 지불액)을 선택하면 차액이 표시됩니다. 새 요금 구간이 더 세분화되어 자동 추정은 하지 않습니다.',
+ 'tr.best':'<b>최적: {plan}, 합계 {x}위안.</b>','tr.save':'　정상 요금 대비 <span class="green">{x}위안</span> 절감.','tr.same':'　정상 요금과 같아 일일권이 필요 없습니다.',
+ 'tr.note':'3일권은 첫 입장부터 72시간, 연속 3일 대상. 정상 요금은 할인 없는 단순 합산입니다.'
+}
+};
+
+/* 补充词条 */
+const EXTRA = {
+ zh:{'tag.work':'工作日','tag.other':'非工作日','u.fare':'（{f} 元）','u.yuan':'{f} 元','u.unit':'元','u.sep':'、','u.oldfare':'旧价','del.leg':'删除此段','credit.by':'作者','u.times':'次','th.buy':'买法','th.total':'总花费','d.in1':'（第 {a} 天）','d.in2':'（第 {a}–{b} 天）','pkg.name':'计次票 {k} 次（{p} 元）','pkg.short':'计次票 {k} 次','u.rides':'{n} 程','r.save':'省 {x}','r.more':'多花 {x}','leg.prefix':'行程'},
+ en:{'tag.work':'Weekday','tag.other':'Occasional','u.fare':' ({f} yuan)','u.yuan':'{f} yuan','u.unit':'yuan','u.sep':', ','u.oldfare':'Old fare','del.leg':'Remove trip','credit.by':'Author','u.times':' rides','th.buy':'Option','th.total':'Total','d.in1':' (day {a})','d.in2':' (days {a}-{b})','pkg.name':'{k}-ride pass ({p} yuan)','pkg.short':'{k}-ride pass','u.rides':'{n} rides','r.save':'Save {x}','r.more':'+{x}','leg.prefix':'Trip '},
+ ja:{'tag.work':'平日','tag.other':'休日','u.fare':'（{f} 元）','u.yuan':'{f} 元','u.unit':'元','u.sep':'、','u.oldfare':'旧運賃','del.leg':'この区間を削除','credit.by':'作者','u.times':'回','th.buy':'買い方','th.total':'合計','d.in1':'（{a}日目）','d.in2':'（{a}–{b}日目）','pkg.name':'回数票 {k} 回（{p} 元）','pkg.short':'回数票 {k} 回','u.rides':'{n} 回','r.save':'{x} 節約','r.more':'+{x}','leg.prefix':'区間'},
+ ko:{'tag.work':'평일','tag.other':'비정기','u.fare':' ({f}위안)','u.yuan':'{f}위안','u.unit':'위안','u.sep':', ','u.oldfare':'기존 요금','del.leg':'이 구간 삭제','credit.by':'제작','u.times':'회','th.buy':'구매 방식','th.total':'총 비용','d.in1':'({a}일차)','d.in2':'({a}–{b}일차)','pkg.name':'회수권 {k}회({p}위안)','pkg.short':'회수권 {k}회','u.rides':'{n}회','r.save':'{x} 절감','r.more':'+{x}','leg.prefix':'구간'}
+};
+Object.keys(EXTRA).forEach(function(k){ Object.assign(I18N[k], EXTRA[k]); });
+function legPrefix(){ return t('leg.prefix'); }
+let lang = 'zh';
+function t(k){ const d = I18N[lang] || I18N.zh; const v = d[k]; return v != null ? v : (I18N.zh[k] != null ? I18N.zh[k] : k); }
+function tf(k, o){ return t(k).replace(/\{(\w+)\}/g, function(m, p){ return (o && o[p] != null) ? o[p] : ''; }); }
+function applyStaticLang(){
+  document.querySelectorAll('[data-t]').forEach(function(el){ el.innerHTML = t(el.dataset.t); });
+  document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-CN' : lang);
+  document.title = t('doc.title');
+}
+
+const BANDS = [[4,3],[8,4],[12,5],[16,6],[23,7],[30,8],[40,9],[50,10],[65,11],[80,12],[95,13],[110,14],[125,15]];
+const PKGS = [[35,190],[45,210],[60,270],[90,390]];
+const MILE = {3:'≤4 km',4:'4–8 km',5:'8–12 km',6:'12–16 km',7:'16–23 km',8:'23–30 km',9:'30–40 km',
+              10:'40–50 km',11:'50–65 km',12:'65–80 km',13:'80–95 km',14:'95–110 km',15:'≥110 km'};
+const FARE_LIST = [3,4,5,6,7,8,9,10,11,12,13,14,15];
+
+function cashCost(fares){
+  const s = fares.reduce(function(a,b){ return a + b; }, 0);
+  return s > 90 ? 90 + 0.9 * (s - 90) : s;
+}
+/* 涨价前规则：当月累计满 70 元后 9 折，且当时无计次票 */
+const OLD_THRESHOLD = 70;
+function oldCashCost(fares){
+  const s = fares.reduce(function(a,b){ return a + b; }, 0);
+  return s > OLD_THRESHOLD ? OLD_THRESHOLD + 0.9 * (s - OLD_THRESHOLD) : s;
+}
+const r1 = x => Math.round(x * 10) / 10;
+const f1 = x => r1(x).toFixed(1);
+const f2 = x => (Math.round(x * 100) / 100).toFixed(2);
+const $ = id => document.getElementById(id);
+const readNum = (v, d) => { const n = parseFloat(v); return isFinite(n) ? n : d; };
+let cmpOn = false;
+
+let state = {
+  wd: 22,
+  work: [
+    {name:'行程1', fare:3, old:3, n:1},
+    {name:'行程2', fare:7, old:5, n:1},
+    {name:'行程3', fare:6, old:4, n:1}
+  ],
+  other: [
+    {name:'行程1', fare:5, old:4, n:8}
+  ]
+};
+
+/* 多日游：每天一组行程 */
+let trip = [
+  {legs:[{name:'行程1', fare:8, n:1}, {name:'行程2', fare:8, n:1}, {name:'行程3', fare:6, n:1}]},
+  {legs:[{name:'行程1', fare:9, n:1}, {name:'行程2', fare:9, n:1}, {name:'行程3', fare:7, n:1}]},
+  {legs:[{name:'行程1', fare:7, n:1}, {name:'行程2', fare:9, n:1}]}
+];
+
+/* ---------- 行渲染 ---------- */
+function fareOpts(cur){
+  return FARE_LIST.map(function(v){
+    return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + tf('u.yuan',{f:v}) + '</option>';
+  }).join('');
+}
+
+function oldOpts(cur){
+  return '<option value="">' + t('u.oldfare') + '</option>' + FARE_LIST.map(function(v){
+    return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + tf('u.yuan',{f:v}) + '</option>';
+  }).join('');
+}
+
+function isAutoName(n){ return /^(行程|Trip |区間|구간)\s*\d+$/.test(n || ''); }
+function renumber(list, start){
+  list.forEach(function(r, i){
+    if(!r.name || isAutoName(r.name)) r.name = legPrefix() + (start + i + 1);
+  });
+}
+
+function syncNames(){
+  renumber(state.work, 0);
+  renumber(state.other, state.work.length);
+}
+
+function rebuildAll(){
+  syncNames();
+  buildRows($('workRows'), state.work);
+  buildRows($('otherRows'), state.other);
+  refresh();
+}
+
+function buildRows(host, list){
+  host.innerHTML = '';
+  list.forEach(function(r, i){
+    const div = document.createElement('div');
+    div.className = 'row';
+    div.innerHTML =
+      '<input class="nm" data-i="' + i + '" data-k="name" value="' + (r.name || '') + '" placeholder="' + legPrefix() + (i + 1) + '">' +
+      '<span class="mile" data-i="' + i + '">' + (MILE[r.fare] || '') + '</span>' +
+      '<i class="brk"></i><div class="fld f-fare"><i class="flab">' + t('h.fare') + '</i><select data-i="' + i + '" data-k="fare">' + fareOpts(r.fare) + '</select></div>' +
+      '<div class="fld f-old"><i class="flab">' + t('h.ofare') + '</i><select class="ofare" data-i="' + i + '" data-k="old">' + oldOpts(r.old) + '</select></div>' +
+      '<div class="fld f-n"><i class="flab">' + t('h.perday') + '</i><input class="ctr" data-i="' + i + '" data-k="n" type="number" min="0" max="60" step="1" value="' + r.n + '"></div>' +
+      '<button class="del" data-i="' + i + '" title="' + t('del.leg') + '">×</button>';
+    host.appendChild(div);
+  });
+
+  function handler(e){
+    const i = +e.target.dataset.i, k = e.target.dataset.k;
+    if(k === 'name'){ list[i].name = e.target.value; }
+    else if(k === 'fare'){
+      list[i].fare = parseFloat(e.target.value) || 3;
+      const el = host.querySelector('.mile[data-i="' + i + '"]');
+      if(el) el.textContent = MILE[list[i].fare] || '';
+    }
+    else if(k === 'old'){
+      const v = e.target.value;
+      list[i].old = v ? parseFloat(v) : null;
+    }
+    else {
+      const v = e.target.value;
+      list[i].n = v === '' ? '' : Math.max(0, Math.round(parseFloat(v) || 0));
+    }
+    refresh();
+  }
+
+  host.querySelectorAll('input, select').forEach(function(el){
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
+  });
+
+  host.querySelectorAll('.del').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      if(list.length <= 1){ list[0].n = 0; }
+      else list.splice(+btn.dataset.i, 1);
+      rebuildAll();
+    });
+  });
+}
+
+/* ---------- 主计算 ---------- */
+function compute(){
+  const wd = Math.max(0, Math.round(readNum(state.wd, 22)));
+  const workPerDay = [], otherFares = [];
+  let workDayCount = 0, workDaySum = 0;
+
+  state.work.forEach(function(r){
+    const f = Math.max(0, readNum(r.fare, 0));
+    const n = Math.max(0, Math.round(readNum(r.n, 0)));
+    for(let k = 0; k < n; k++) workPerDay.push(f);
+    workDayCount += n;
+    workDaySum += f * n;
+  });
+  state.other.forEach(function(r){
+    const f = Math.max(0, readNum(r.fare, 0));
+    const n = Math.max(0, Math.round(readNum(r.n, 0)));
+    for(let k = 0; k < n; k++) otherFares.push(f);
+  });
+
+  const all = [];
+  for(let d = 0; d < wd; d++) all.push.apply(all, workPerDay);
+  all.push.apply(all, otherFares);
+
+  /* 涨价前票价 */
+  const oldWork = [], oldOther = [];
+  let oldMissing = 0;
+  state.work.forEach(function(r){
+    const n = Math.max(0, Math.round(readNum(r.n, 0)));
+    if(n <= 0) return;
+    const o = parseFloat(r.old);
+    if(!o){ oldMissing++; return; }
+    for(let k = 0; k < n; k++) oldWork.push(o);
+  });
+  state.other.forEach(function(r){
+    const n = Math.max(0, Math.round(readNum(r.n, 0)));
+    if(n <= 0) return;
+    const o = parseFloat(r.old);
+    if(!o){ oldMissing++; return; }
+    for(let k = 0; k < n; k++) oldOther.push(o);
+  });
+  const oldAll = [];
+  for(let d = 0; d < wd; d++) oldAll.push.apply(oldAll, oldWork);
+  oldAll.push.apply(oldAll, oldOther);
+
+  const N = all.length;
+  const cash = cashCost(all);
+
+  $('workSum').innerHTML = tf('sum.work', {n:workDayCount, x:f1(workDaySum), d:wd, N:workPerDay.length * wd});
+  $('otherSum').innerHTML = tf('sum.other', {n:otherFares.length, x:f1(otherFares.reduce(function(a,b){ return a + b; }, 0))});
+
+  if(N === 0){
+    ['kN','kCash','kBest','kSave','kYear','kPer'].forEach(function(id){ $(id).textContent = '—'; });
+    $('optBody').innerHTML = '<tr><td colspan="6" class="muted">' + t('e.rows') + '</td></tr>';
+    $('legBody').innerHTML = '';
+    $('advice').innerHTML = t('e.note');
+    $('cmpWrap').classList.remove('open');
+    return;
+  }
+
+  const sorted = all.slice().sort(function(a,b){ return b - a; });
+
+  const cands = [];
+  cands.push({label:t('o.cash'), cost:cash, price:cash, covered:0, rest:N, waste:0, kind:'cash'});
+
+  PKGS.forEach(function(pk){
+    const k = pk[0], price = pk[1];
+    let cost, covered, rest, waste;
+    if(N <= k){ cost = price; covered = N; rest = 0; waste = k - N; }
+    else {
+      const restFares = sorted.slice(k);
+      cost = price + cashCost(restFares);
+      covered = k; rest = restFares.length; waste = 0;
+    }
+    cands.push({label:tf('pkg.name',{k:k,p:price}), cost:cost, price:price, k:k, covered:covered, rest:rest, waste:waste, kind:'pkg'});
+  });
+
+  let bestCombo = null;
+  for(let a = 0; a < PKGS.length; a++){
+    for(let b = a; b < PKGS.length; b++){
+      for(let c = b; c < PKGS.length; c++){
+        const trio = [PKGS[a], PKGS[b], PKGS[c]];
+        const cap = trio.reduce(function(s,x){ return s + x[0]; }, 0);
+        const price = trio.reduce(function(s,x){ return s + x[1]; }, 0);
+        if(cap < N) continue;
+        const restFares = sorted.slice(Math.min(cap, N));
+        const cost = price + cashCost(restFares);
+        if(!bestCombo || cost < bestCombo.cost){
+          bestCombo = {cost:cost, cap:cap, price:price, names:trio.map(function(x){ return x[0] + t('u.times'); }).join(' + ')};
+        }
+      }
+    }
+  }
+  const singleBest = Math.min.apply(null, cands.map(function(c){ return c.cost; }));
+  if(bestCombo && bestCombo.cost < singleBest - 0.5){
+    cands.push({label:t('o.combo') + ' ' + bestCombo.names, cost:bestCombo.cost, price:bestCombo.price, covered:N, rest:0, waste:0, kind:'combo'});
+  }
+
+  cands.sort(function(a,b){ return a.cost - b.cost; });
+  const best = cands[0];
+  const save = cash - best.cost;
+
+  $('kN').textContent = N;
+  $('kCash').innerHTML = f1(cash) + '<small>' + t('u.unit') + '</small>';
+  $('kBest').innerHTML = f1(best.cost) + '<small>' + t('u.unit') + '</small>';
+  $('kSave').innerHTML = (save > 0.5 ? f1(save) : '0') + '<small>' + t('u.unit') + '</small>';
+  $('kYear').innerHTML = (save > 0.5 ? Math.round(save * 12) : '0') + '<small>' + t('u.unit') + '</small>';
+  $('kPer').innerHTML = f2(best.cost / N) + '<small>' + t('u.unit') + '</small>';
+
+  $('optBody').innerHTML = cands.map(function(o, i){
+    const d = cash - o.cost;
+    const diff = Math.abs(d) < 0.5 ? '<span class="muted">—</span>'
+      : (d > 0 ? '<span class="green">' + tf('r.save',{x:f1(d)}) + '</span>' : '<span class="red">' + tf('r.more',{x:f1(-d)}) + '</span>');
+    const isBest = (i === 0 && save > 0.5);
+    const cover = o.covered ? tf('u.rides',{n:o.covered}) : '—';
+    return '<tr class="' + (isBest ? 'rec' : '') + '">' +
+      '<td>' + o.label + (isBest ? '<span class="badge">' + t('badge') + '</span>' : '') + '</td>' +
+      '<td class="num">' + cover + '</td>' +
+      '<td class="num">' + (o.rest ? tf('u.rides',{n:o.rest}) : '—') + '</td>' +
+      '<td class="num">' + f2(o.cost / N) + '</td>' +
+      '<td class="num">' + f1(o.cost) + '</td>' +
+      '<td class="num">' + diff + '</td></tr>';
+  }).join('');
+
+  const legs = [];
+  state.work.forEach(function(r){
+    const f = readNum(r.fare, 0), n = Math.max(0, Math.round(readNum(r.n, 0)));
+    if(n > 0) legs.push({name:r.name || legPrefix(), fare:f, count:n * wd, tag:t('tag.work')});
+  });
+  state.other.forEach(function(r){
+    const f = readNum(r.fare, 0), n = Math.max(0, Math.round(readNum(r.n, 0)));
+    if(n > 0) legs.push({name:r.name || legPrefix(), fare:f, count:n, tag:t('tag.other')});
+  });
+  legs.sort(function(a,b){ return b.fare - a.fare; });
+
+  const buying = best.kind !== 'cash';
+  let leftPass = buying ? Math.min(best.covered, N) : 0;
+  legs.forEach(function(l){ l.cover = Math.min(leftPass, l.count); leftPass -= l.cover; });
+
+  $('legBody').innerHTML = legs.map(function(l){
+    let adv, cls;
+    if(l.cover === 0){ adv = t('a.cash'); cls = 'muted'; }
+    else if(l.cover === l.count){ adv = t('a.pass'); cls = 'green'; }
+    else { adv = tf('a.mix',{c:l.cover, r:l.count - l.cover}); cls = 'amber'; }
+    return '<tr><td>' + l.name + ' <span class="muted" style="font-size:11px">' + l.tag + '</span></td>' +
+      '<td class="num">' + tf('u.yuan',{f:l.fare}) + '</td><td class="num">' + l.count + '</td>' +
+      '<td class="num">' + tf('u.yuan',{f:f1(l.fare * l.count)}) + '</td>' +
+      '<td class="' + cls + '" style="font-size:12.5px;padding-left:18px">' + adv + '</td></tr>';
+  }).join('');
+
+  $('legNote').innerHTML = buying
+    ? tf('n.buy', {k:Math.min(best.covered, N)})
+    : t('n.none');
+
+  let advTxt = '';
+  if(save > 0.5){
+    const covered = Math.min(best.covered, N);
+
+    const buyName = best.kind === 'pkg' ? tf('pkg.short',{k:best.k}) : best.label.replace(/\s*（.*?）/, '');
+    const fmt = function(arr){
+      return arr.map(function(l){ return '<b>' + l.name + '</b>' + tf('u.fare',{f:l.fare}); }).join(t('u.sep'));
+    };
+    const fullLegs = legs.filter(function(l){ return l.cover === l.count && l.count > 0; });
+    const partLegs = legs.filter(function(l){ return l.cover > 0 && l.cover < l.count; });
+    const zeroLegs = legs.filter(function(l){ return l.cover === 0; });
+
+    const steps = [];
+    if(covered >= N){
+      steps.push(t('s.all'));
+    } else {
+      if(fullLegs.length) steps.push(tf('s.full', {names:fmt(fullLegs)}));
+      partLegs.forEach(function(l){
+        steps.push(tf('s.part', {name:'<b>' + l.name + '</b>', fare:l.fare, n:l.count, c:l.cover}));
+      });
+      if(zeroLegs.length) steps.push(tf('s.zero', {names:fmt(zeroLegs)}));
+    }
+
+    advTxt = tf('x.buy', {pkg:buyName, price:best.price, save:f1(save), year:Math.round(save * 12)});
+    if(steps.length){
+      advTxt += '<ol class="steps" style="margin-top:9px">' +
+        steps.map(function(x){ return '<li>' + x + '</li>'; }).join('') + '</ol>';
+    }
+  } else {
+    const avg = all.reduce(function(a,b){ return a + b; }, 0) / N;
+    advTxt = t('x.none');
+    advTxt += '<br>' + tf('x.none2', {n:N, x:f2(avg)});
+  }
+  $('advice').innerHTML = advTxt;
+
+  renderCmp(oldAll, oldMissing, cash, best.cost);
+}
+
+/* ---------- 涨价前后对比 ---------- */
+function deltaOf(now, base){
+  const d = now - base;
+  if(!(base > 0)) return {cls:'muted', txt:'—'};
+  if(Math.abs(d) < 0.05) return {cls:'muted', txt:t('cmp.flat')};
+  const p = Math.abs(d) / base * 100;
+  return {cls: d > 0 ? 'red' : 'green',
+          txt: d > 0 ? tf('cmp.more',{x:f1(Math.abs(d)), p:p.toFixed(1)})
+                     : tf('cmp.less',{x:f1(Math.abs(d)), p:p.toFixed(1)})};
+}
+
+function renderCmp(oldAll, missing, cash, bestCost){
+  const box = $('cmpBox'), wrap = $('cmpWrap');
+  if(!cmpOn){ wrap.classList.remove('open'); return; }
+  wrap.classList.add('open');
+
+  if(missing > 0 || oldAll.length === 0){
+    box.innerHTML =
+      '<div class="cmp-item"><span class="l">' + t('cmp.b') + '</span><span class="v">—</span>' +
+      '<span class="d muted">' + tf('cmp.miss',{n:missing}) + '</span></div>' +
+      '<div class="cmp-note">' + t('cmp.hint') + '</div>';
+    return;
+  }
+
+  const oldCost = oldCashCost(oldAll);
+  const d1 = deltaOf(cash, oldCost);
+  const d2 = deltaOf(bestCost, oldCost);
+
+  box.innerHTML =
+    '<div class="cmp-item"><span class="l">' + t('cmp.b') + '</span>' +
+      '<span class="v">' + f1(oldCost) + '<small>' + t('u.unit') + '</small></span>' +
+      '<span class="d muted">' + t('cmp.os') + '</span></div>' +
+    '<span class="cmp-arrow">→</span>' +
+    '<div class="cmp-item"><span class="l">' + t('cmp.nc') + '</span>' +
+      '<span class="v">' + f1(cash) + '<small>' + t('u.unit') + '</small></span>' +
+      '<span class="d ' + d1.cls + '">' + d1.txt + '</span></div>' +
+    '<span class="cmp-arrow">→</span>' +
+    '<div class="cmp-item"><span class="l">' + t('cmp.nb') + '</span>' +
+      '<span class="v">' + f1(bestCost) + '<small>' + t('u.unit') + '</small></span>' +
+      '<span class="d ' + d2.cls + '">' + d2.txt + '</span></div>' +
+    '<div class="cmp-note">' + t('cmp.note') + '</div>';
+}
+
+/* ---------- 多日游 ---------- */
+const DAY_PASS = 24, THREE_PASS = 60;
+
+function dayCost(day){
+  return day.legs.reduce(function(s, r){
+    const f = Math.max(0, readNum(r.fare, 0));
+    const n = Math.max(0, Math.round(readNum(r.n, 0)));
+    return s + f * n;
+  }, 0);
+}
+
+function buildTrip(){
+  const host = $('tripDays');
+  host.innerHTML = trip.map(function(day, di){
+    day.legs.forEach(function(r, i){
+      if(!r.name || isAutoName(r.name)) r.name = legPrefix() + (i + 1);
+    });
+    const rows = day.legs.map(function(r, li){
+      return '<div class="row">' +
+        '<input class="nm" data-d="' + di + '" data-l="' + li + '" data-k="name" value="' + (r.name || '') + '" placeholder="' + legPrefix() + (li + 1) + '">' +
+        '<span class="mile">' + (MILE[r.fare] || '') + '</span>' +
+        '<i class="brk"></i><div class="fld f-fare"><i class="flab">' + t('h.fare') + '</i><select data-d="' + di + '" data-l="' + li + '" data-k="fare">' + fareOpts(r.fare) + '</select></div>' +
+        '<div class="fld f-n"><i class="flab">' + t('h.perday') + '</i><input class="ctr" data-d="' + di + '" data-l="' + li + '" data-k="n" type="number" min="0" max="30" step="1" value="' + r.n + '"></div>' +
+        '<button class="del" data-d="' + di + '" data-l="' + li + '" data-act="delLeg" title="' + t('del.leg') + '">×</button>' +
+        '</div>';
+    }).join('');
+
+    return '<div class="day">' +
+      '<div class="day-hd">' +
+        '<div class="day-left"><span class="day-t">' + tf('d.label',{n:di + 1}) + '</span><span class="day-sum" id="dsum' + di + '"></span></div>' +
+        (trip.length > 1 ? '<button class="day-del" data-d="' + di + '" data-act="delDay">' + t('del.day') + '</button>' : '') +
+      '</div>' +
+      '<div class="hd"><span>' + t('h.leg') + '</span><span class="num">' + t('h.mile') + '</span><span class="num hlab">' + t('h.fare') + '</span><span class="num hlab">' + t('h.perday') + '</span><span></span></div>' +
+      rows +
+      '<button class="add" data-d="' + di + '" data-act="addLeg">' + t('add.leg') + '</button>' +
+      '</div>';
+  }).join('');
+}
+
+function computeTrip(){
+  const n = trip.length;
+  const costs = trip.map(dayCost);
+  const base = costs.reduce(function(a,b){ return a + b; }, 0);
+
+  // 每日小结
+  costs.forEach(function(c, i){
+    const el = $('dsum' + i);
+    if(el) el.innerHTML = c > 0 ? tf('d.sum',{x:'<b style="color:var(--txt);font-weight:500">' + f1(c) + '</b>'}) : '<span class="muted">' + t('d.empty') + '</span>';
+  });
+
+  if(base === 0){
+    $('tripVerdict').innerHTML = t('e.trip');
+    $('tripOpts').innerHTML = '';
+    $('tripPlan').innerHTML = '';
+    $('planHead').textContent = t('plan.off');
+    return;
+  }
+
+  // 动态规划：按天推进，可覆盖 1 天（原价/一日票）或 3 天（三日票）
+  const dp = new Array(n + 1).fill(0);
+  const how = new Array(n + 1).fill(null);
+  for(let i = 1; i <= n; i++){
+    const c = costs[i - 1];
+    let best = dp[i - 1] + Math.min(c, DAY_PASS);
+    let h = {type: c > DAY_PASS ? 'd' : 'c'};
+    if(i >= 3 && dp[i - 3] + THREE_PASS < best){
+      best = dp[i - 3] + THREE_PASS;
+      h = {type:'t'};
+    }
+    dp[i] = best;
+    how[i] = h;
+  }
+
+  const plan = new Array(n).fill('c');
+  let i = n;
+  while(i > 0){
+    const h = how[i];
+    if(h.type === 't'){ plan[i-1] = 't'; plan[i-2] = 't'; plan[i-3] = 't'; i -= 3; }
+    else { plan[i-1] = h.type; i -= 1; }
+  }
+
+  // 合并成连续区间
+  const groups = [];
+  let p = 0;
+  while(p < n){
+    if(plan[p] === 't'){
+      groups.push({type:'t', from:p, to:p + 2, orig: costs[p] + costs[p+1] + costs[p+2], cost: THREE_PASS});
+      p += 3;
+    } else {
+      const t = plan[p];
+      let q = p;
+      while(q + 1 < n && plan[q + 1] === t) q++;
+      let orig = 0;
+      for(let k = p; k <= q; k++) orig += costs[k];
+      groups.push({type:t, from:p, to:q, orig:orig, cost: t === 'd' ? DAY_PASS * (q - p + 1) : orig});
+      p = q + 1;
+    }
+  }
+
+  const opt = dp[n];
+  const save = base - opt;
+
+  /* 结论 */
+  const TYPE = {t:t('ty.t'), d:t('ty.d'), c:t('ty.c')};
+  const parts = groups.map(function(g){
+    return TYPE[g.type] + (g.from === g.to ? tf('d.in1',{a:g.from + 1}) : tf('d.in2',{a:g.from + 1, b:g.to + 1}));
+  });
+  let vt = tf('tr.best', {plan:parts.join(' + '), x:f1(opt)});
+  vt += save > 0.5 ? tf('tr.save', {x:f1(save)}) : t('tr.same');
+  vt += '<span class="sm" style="display:block;margin-top:6px;font-size:11.5px;color:var(--dim)">' + t('tr.note') + '</span>';
+  $('tripVerdict').innerHTML = vt;
+
+  /* 买法对比 */
+  const allDay = DAY_PASS * n;
+  const allThree = n >= 3 ? Math.ceil(n / 3) * THREE_PASS : null;
+  const rows = [];
+  rows.push({label:t('o.allcash'), cost: base, kind:'cash'});
+  rows.push({label:tf('o.allday',{n:n}), cost: allDay, kind:'day'});
+  if(allThree !== null) rows.push({label:tf('o.allthree',{m:Math.ceil(n/3)}), cost: allThree, kind:'three'});
+  rows.push({label:t('o.best'), cost: opt, kind:'opt'});
+
+  $('tripOpts').innerHTML = rows.map(function(r){
+    const d = base - r.cost;
+    const diff = Math.abs(d) < 0.5 ? '<span class="muted">—</span>'
+      : (d > 0 ? '<span class="green">' + tf('r.save',{x:f1(d)}) + '</span>' : '<span class="red">' + tf('r.more',{x:f1(-d)}) + '</span>');
+    const isOpt = r.kind === 'opt' && save > 0.5;
+    return '<tr class="' + (isOpt ? 'rec' : '') + '">' +
+      '<td>' + r.label + (isOpt ? '<span class="badge">' + t('badge') + '</span>' : '') + '</td>' +
+      '<td class="num">' + f1(r.cost) + '</td>' +
+      '<td class="num">' + diff + '</td></tr>';
+  }).join('');
+
+  /* 逐日安排 */
+  const hot = save > 0.5;
+  $('tripPlan').innerHTML = groups.map(function(g){
+    const cover = tf('d.label', {n: g.from === g.to ? (g.from + 1) : (g.from + 1) + '–' + (g.to + 1)});
+    const isPass = g.type !== 'c';
+    return '<tr class="' + (hot ? 'rec' : '') + '"><td>' + TYPE[g.type] + (isPass ? '' : ' <span class="muted" style="font-size:11px">' + t('perTrip') + '</span>') + '</td>' +
+      '<td class="num">' + cover + '</td>' +
+      '<td class="num">' + f1(g.orig) + '</td>' +
+      '<td class="num">' + f1(g.cost) + '</td></tr>';
+  }).join('');
+
+  $('planHead').textContent = hot ? t('plan.on') : t('plan.off');
+}
+
+function refresh(){ compute(); computeTrip(); }
+
+function tripInput(e){
+  const t = e.target;
+  const di = +t.dataset.d, li = +t.dataset.l, k = t.dataset.k;
+  if(isNaN(di) || isNaN(li) || !k) return;
+  const r = trip[di].legs[li];
+  if(k === 'name'){ r.name = t.value; }
+  else if(k === 'fare'){
+    r.fare = parseFloat(t.value) || 3;
+    const m = t.parentNode.querySelector('.mile');
+    if(m) m.textContent = MILE[r.fare] || '';
+  } else {
+    r.n = t.value === '' ? '' : Math.max(0, Math.round(parseFloat(t.value) || 0));
+  }
+  computeTrip();
+}
+
+function tripClick(e){
+  const btn = e.target.closest ? e.target.closest('[data-act]') : null;
+  if(!btn) return;
+  const di = +btn.dataset.d, act = btn.dataset.act;
+  if(act === 'addLeg'){
+    trip[di].legs.push({name:'', fare:5, n:1});
+  } else if(act === 'delLeg'){
+    const li = +btn.dataset.l;
+    if(trip[di].legs.length <= 1) trip[di].legs[0].n = 0;
+    else trip[di].legs.splice(li, 1);
+  } else if(act === 'delDay'){
+    if(trip.length <= 1) return;
+    trip.splice(di, 1);
+  } else return;
+  buildTrip();
+  computeTrip();
+}
+
+/* ---------- 绑定 ---------- */
+$('wd').addEventListener('input', function(e){ state.wd = e.target.value; compute(); });
+function applyCmp(on){
+  cmpOn = on;
+  $('cmpChk').checked = on;
+  $('cardWork').classList.toggle('show-old', on);
+  $('cardOther').classList.toggle('show-old', on);
+  compute();
+}
+$('cmpChk').addEventListener('change', function(e){ applyCmp(e.target.checked); });
+applyCmp(false);
+document.querySelectorAll('#wdChips .chip').forEach(function(c){
+  c.addEventListener('click', function(){ state.wd = +c.dataset.d; $('wd').value = state.wd; compute(); });
+});
+$('addWork').addEventListener('click', function(){
+  state.work.push({name:'', fare:5, n:1});
+  rebuildAll();
+});
+$('addOther').addEventListener('click', function(){
+  state.other.push({name:'', fare:5, n:2});
+  rebuildAll();
+});
+$('addTripDay').addEventListener('click', function(){
+  trip.push({legs:[{name:'', fare:5, n:1}]});
+  buildTrip();
+  refresh();
+});
+
+$('tripDays').addEventListener('input', tripInput);
+$('tripDays').addEventListener('change', tripInput);
+$('tripDays').addEventListener('click', tripClick);
+
+/* ---------- 语言初始化：未手动选择时跟随系统语言 ---------- */
+function detectLang(){
+  var list = [];
+  try{
+    if(navigator.languages && navigator.languages.length) list = navigator.languages;
+    else if(navigator.language) list = [navigator.language];
+  }catch(e){}
+  for(var i = 0; i < list.length; i++){
+    var c = String(list[i] || '').toLowerCase();
+    if(c.indexOf('zh') === 0) return 'zh';
+    if(c.indexOf('ja') === 0) return 'ja';
+    if(c.indexOf('ko') === 0) return 'ko';
+    if(c.indexOf('en') === 0) return 'en';
+  }
+  return 'en';
+}
+function savedLang(){
+  try{ var v = localStorage.getItem('shmetro-lang'); return (v && I18N[v]) ? v : null; }catch(e){ return null; }
+}
+lang = savedLang() || detectLang();
+applyStaticLang();
+
+function syncLangMenu(){
+  $('langMenu').querySelectorAll('[data-lang]').forEach(function(b){
+    b.setAttribute('aria-selected', b.dataset.lang === lang ? 'true' : 'false');
+  });
+  $('langBtn').setAttribute('aria-label', t('lang.aria'));
+}
+syncLangMenu();
+
+function applyLang(){
+  syncNames();
+  applyStaticLang();
+  buildRows($('workRows'), state.work);
+  buildRows($('otherRows'), state.other);
+  buildTrip();
+  refresh();
+  syncLangMenu();
+  if(window.__paintTheme) window.__paintTheme();
+}
+
+function setLang(l){
+  lang = l;
+  try{ localStorage.setItem('shmetro-lang', l); }catch(e){}
+  applyLang();
+}
+
+/* 系统语言变化：仅在用户没有手动选过语言时跟随 */
+window.addEventListener('languagechange', function(){
+  if(savedLang()) return;
+  var d = detectLang();
+  if(d !== lang){ lang = d; applyLang(); }
+});
+
+$('langBtn').addEventListener('click', function(e){
+  e.stopPropagation();
+  $('themeWrap').classList.remove('open');
+  $('themeBtn').setAttribute('aria-expanded', 'false');
+  const open = $('langWrap').classList.toggle('open');
+  $('langBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+$('langMenu').addEventListener('click', function(e){
+  const b = e.target.closest('[data-lang]');
+  if(!b) return;
+  setLang(b.dataset.lang);
+  $('langWrap').classList.remove('open');
+  $('langBtn').setAttribute('aria-expanded', 'false');
+});
+document.addEventListener('click', function(){
+  $('langWrap').classList.remove('open');
+  $('langBtn').setAttribute('aria-expanded', 'false');
+});
+
+syncNames();
+buildRows($('workRows'), state.work);
+buildRows($('otherRows'), state.other);
+buildTrip();
+refresh();
+
+/* ---------- 浅色 / 黑暗模式：默认跟随系统 ---------- */
+(function(){
+  const ICON = {
+    light:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.1"/><path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5"/></svg>',
+    dark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.3A8.7 8.7 0 019.7 3.5a8.7 8.7 0 1010.8 10.8z"/></svg>',
+    auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.6" y="4.2" width="18.8" height="12.8" rx="2.2"/><path d="M8.4 20.6h7.2M12 17v3.6"/></svg>'
+  };
+  const root = document.documentElement;
+  const btn = $('themeBtn');
+  const menu = $('themeMenu');
+  const wrap = $('themeWrap');
+  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const VALID = { auto:1, light:1, dark:1 };
+
+  function savedPref(){
+    try{
+      const v = localStorage.getItem('shmetro-theme');
+      return (v === 'light' || v === 'dark') ? v : 'auto';
+    }catch(e){ return 'auto'; }
+  }
+  function sysMode(){ return (mq && mq.matches) ? 'dark' : 'light'; }
+
+  function paint(pref){
+    if(!VALID[pref]) pref = 'auto';
+    const mode = pref === 'auto' ? sysMode() : pref;
+    root.setAttribute('data-theme', mode);
+    root.setAttribute('data-theme-pref', pref);
+    btn.querySelector('.ico').innerHTML = ICON[pref];
+    btn.querySelector('.lb').textContent = t('theme.' + pref);
+    btn.setAttribute('aria-label', t('theme.aria'));
+    menu.querySelectorAll('[data-theme-opt]').forEach(function(b){
+      b.setAttribute('aria-selected', b.dataset.themeOpt === pref ? 'true' : 'false');
+    });
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if(meta) meta.setAttribute('content', mode === 'dark' ? '#0d1117' : '#eceff4');
+  }
+
+  window.__paintTheme = function(){ paint(savedPref()); };
+
+  paint(savedPref());
+
+  btn.addEventListener('click', function(e){
+    e.stopPropagation();
+    const lw = $('langWrap');
+    if(lw){
+      lw.classList.remove('open');
+      $('langBtn').setAttribute('aria-expanded', 'false');
+    }
+    const open = wrap.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  menu.addEventListener('click', function(e){
+    const b = e.target.closest('[data-theme-opt]');
+    if(!b) return;
+    const pref = b.dataset.themeOpt;
+    try{
+      if(pref === 'auto') localStorage.removeItem('shmetro-theme');
+      else localStorage.setItem('shmetro-theme', pref);
+    }catch(err){}
+    paint(pref);
+    wrap.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+  });
+
+  document.addEventListener('click', function(){
+    wrap.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+  });
+
+  /* 系统深浅色切换时，未手动指定则实时跟随 */
+  if(mq){
+    const onSys = function(){ if(savedPref() === 'auto') paint('auto'); };
+    if(mq.addEventListener) mq.addEventListener('change', onSys);
+    else if(mq.addListener) mq.addListener(onSys);
+  }
+})();
+</script>
+</body>
+</html>
