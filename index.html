@@ -433,7 +433,9 @@
   const stationService = 'https://m.shmetro.com/core/shmetro/mdstationinfoback_new.ashx?act=getAllStations';
   const englishStationService = 'https://m.shmetro.com/core/shmetro_en/mdstationinfoback_new.ashx?act=getAllStations';
   const fareService = 'https://m.shmetro.com/interface/plantrip/pt.aspx';
+  const stationCacheAge = 24 * 60 * 60 * 1000;
   let stations = [];
+  let availableLines = [];
   let englishByName = new Map();
   let stationRequest;
   let activeQuery;
@@ -552,7 +554,7 @@
 
     function paintLines() {
       const selected = line.value;
-      line.replaceChildren(new Option(phrase('line'), ''), ...supportedLines.map(id => new Option(lineName(id), id)));
+      line.replaceChildren(new Option(phrase('line'), ''), ...availableLines.map(id => new Option(lineName(id), id)));
       line.value = selected;
       line.disabled = !stations.length;
     }
@@ -708,35 +710,63 @@
     showFares();
   }
 
+  function stationNames(data) {
+    if (!Array.isArray(data)) return new Map();
+    return new Map(data.filter(item => /^\d{4}$/.test(item?.key) &&
+      typeof item.value === 'string' && item.value.trim())
+      .map(item => [item.key, item.value.trim()]));
+  }
+
+  async function getStationNames(language, url) {
+    const key = 'shmetro-station-cache-v1-' + language;
+    let cached = new Map();
+    let savedAt = 0;
+    try {
+      const record = JSON.parse(localStorage.getItem(key));
+      cached = stationNames(record?.data);
+      savedAt = record?.savedAt || 0;
+    } catch {}
+    const age = Date.now() - savedAt;
+    if (cached.size && age >= 0 && age < stationCacheAge) return cached;
+
+    try {
+      const response = await fetch(url, {signal:AbortSignal.timeout(10000)});
+      if (!response.ok) throw new Error('Station service failed');
+      const data = await response.json();
+      const names = stationNames(data);
+      if (!names.size || (language === 'zh' && ![...names.keys()].some(id =>
+        supportedLines.includes(Number(id.slice(0, 2)))))) throw new Error('Empty station list');
+      try {
+        localStorage.setItem(key, JSON.stringify({savedAt:Date.now(), data}));
+      } catch {}
+      return names;
+    } catch (error) {
+      if (cached.size) return cached;
+      if (language === 'en') return new Map();
+      throw error;
+    }
+  }
+
   function loadStations() {
     if (!stationRequest) {
-      stationRequest = (async () => {
-        try {
-          const fetchStations = async url => {
-            const response = await fetch(url, {signal:AbortSignal.timeout(10000)});
-            if (!response.ok) throw new Error('Station service failed');
-            return response.json();
-          };
-          const [data, englishData] = await Promise.all([fetchStations(stationService), fetchStations(englishStationService)]);
-          const englishById = new Map(englishData.map(item => [item.key, item.value.trim()]));
-          const entries = data.filter(item => typeof item.value === 'string' && /^\d{4}$/.test(item.key))
-            .map(item => {
-              const name = item.value.trim();
-              const english = englishById.get(item.key) || '';
-              return {id:item.key, name, english, line:Number(item.key.slice(0, 2)),
-                searchKeys:[stationSearchKey(name), stationSearchKey(english)]};
-            });
-          const supported = entries.filter(item => supportedLines.includes(item.line));
-          const coveredLines = new Set(supported.map(item => item.line));
-          if (!supportedLines.every(id => coveredLines.has(id))) throw new Error('Incomplete station list');
-          englishByName = new Map(entries.filter(item => item.english).map(item => [item.name, item.english]));
-          stations = supported;
-          pickers.forEach(picker => picker.paint());
-        } catch (error) {
-          stationRequest = undefined;
-          throw error;
-        }
-      })();
+      stationRequest = Promise.all([
+        getStationNames('zh', stationService),
+        getStationNames('en', englishStationService)
+      ]).then(([chineseNames, englishNames]) => {
+        const entries = [...chineseNames].map(([id, name]) => {
+          const english = englishNames.get(id) || '';
+          return {id, name, english, line:Number(id.slice(0, 2)),
+            searchKeys:[stationSearchKey(name), stationSearchKey(english)]};
+        });
+        stations = entries.filter(item => supportedLines.includes(item.line));
+        if (!stations.length) throw new Error('No supported stations');
+        availableLines = [...new Set(stations.map(item => item.line))].sort((a,b) => a - b);
+        englishByName = new Map(entries.filter(item => item.english).map(item => [item.name, item.english]));
+        pickers.forEach(picker => picker.paint());
+      }).catch(error => {
+        stationRequest = undefined;
+        throw error;
+      });
     }
     return stationRequest;
   }
@@ -757,9 +787,9 @@
       showStatus('querying');
       const weekday = new Intl.DateTimeFormat('en', {weekday:'short', timeZone:'Asia/Shanghai'}).format(new Date());
       const week = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(weekday) + 1;
-      // Use the time and query mode of Shanghai Metro's public route-and-fare page.
+      // Query an operating-hours reference time regardless of the visitor’s local time.
       const params = new URLSearchParams({func:'plantrip', startId:origin, endId:destination,
-        planTime:'00:59', week:String(week), ticket:'oneWay', type:'0'});
+        planTime:'12:00', week:String(week), ticket:'oneWay', type:'0'});
       const timeout = setTimeout(() => query.abort(), 12000);
       try {
         const response = await fetch(fareService + '?' + params, {signal:query.signal});
